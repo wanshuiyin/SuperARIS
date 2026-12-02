@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 
+from .hosts import HARNESSES
 from .platform import WINDOWS, command_line, detached_process_options
 from .transport import connect, endpoint_exists
 
@@ -137,10 +138,36 @@ def install_herdr() -> None:
     raise HerdrError("No supported installer detected. Install Herdr TUI from https://herdr.dev/tui/docs/install/ and rerun; no other product was installed.")
 
 
+def _process_argv(item: dict) -> list[str]:
+    # Newer Herdr versions expose argv0 without the full command line.
+    return item.get("argv") or ([item["argv0"]] if item.get("argv0") else [])
+
+
+def _pi_node_script(script: str, cwd: str) -> bool:
+    def is_cli(path: Path) -> bool:
+        parts = path.parts
+        return any(parts[-len(suffix):] == suffix for suffix in (
+            ("pi-coding-agent", "dist", "cli.js"),
+            ("pi-coding-agent", "dist", "bundle", "cli.js"),
+        ))
+
+    path = Path(script)
+    if is_cli(path):
+        return True
+    # Herdr may report node followed by the npm-installed `pi` symlink.
+    # Resolve only this fallback; native argv and known package paths need no IO.
+    if not path.is_absolute():
+        path = Path(cwd) / path
+    try:
+        return is_cli(path.resolve(strict=True))
+    except (OSError, RuntimeError):
+        return False
+
+
 def foreground(info: dict, kind: str | None = None) -> dict:
     matches = []
     for item in info.get("foreground_processes", []):
-        argv = item.get("argv") or []
+        argv = _process_argv(item)
         # Herdr on Linux can omit argv for recognized native clients.
         if not argv and isinstance(item.get("pid"), int) and item["pid"] > 0 and item.get("name"):
             argv = [item["name"]]
@@ -148,10 +175,11 @@ def foreground(info: dict, kind: str | None = None) -> dict:
             continue
         executable = Path(argv[0]).name.lower()
         executable = executable.removesuffix(".exe").removesuffix(".cmd")
-        for harness in ([kind] if kind else ["codex", "claude", "agy"]):
+        for harness in ([kind] if kind else HARNESSES):
             if executable == harness or (executable in {"node", "nodejs"} and len(argv) > 1
-                    and (Path(argv[1]).name == f"{harness}.js" or
-                         harness == "claude" and "claude-code" in Path(argv[1]).parts)):
+                    and (harness != "pi" and Path(argv[1]).name == f"{harness}.js" or
+                         harness == "claude" and "claude-code" in Path(argv[1]).parts or
+                         harness == "pi" and _pi_node_script(argv[1], item["cwd"]))):
                 cwd = Path(item["cwd"])
                 if harness == "codex":
                     for index, arg in enumerate(argv):
@@ -251,8 +279,8 @@ def verify_owner(client: Herdr, role: dict, project: Path) -> dict:
         # missing process/API failure is not proof that the owner exited.
         shells = {"powershell", "pwsh", "cmd", "sh", "bash", "zsh", "fish"}
         if agent.get("agent_status") in {"idle", "done"} and processes and all(
-                item.get("pid") and item.get("cwd") and item.get("argv") and
-                Path(item["argv"][0]).name.lower().removesuffix(".exe") in shells for item in processes):
+                item.get("pid") and item.get("cwd") and (argv := _process_argv(item)) and
+                Path(argv[0]).name.lower().removesuffix(".exe").lstrip("-") in shells for item in processes):
             raise OwnerVerificationError("The recorded main/client is no longer in the foreground; the pane is a shell", "shell") from exc
         raise
     if Path(live["cwd"]) != project:

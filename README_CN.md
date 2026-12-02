@@ -75,7 +75,7 @@ SuperARIS 基于 [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-
 
 Codex 交回实验后，你可以直接问主控“为什么基线落后？”，和它一起看证据。接着说“用相同预算再比一次”，主控就应把修改交回原来的 Codex 会话，并验收新结果。
 
-新团队统一有主 Agent、工程与**研究与写作**（内部 `writer`）三个角色：推荐预设有全部 Codex、Claude Code 主控/研究写作配 Codex 工程，或 Claude Code / Codex / Antigravity。也可以在向导选择**自定义团队**，让三个角色各选 Codex、Claude Code 或 Antigravity，包括 AGY 主控以及没有 Codex 的组合。每个角色有独立的模型选择与会话；任意 AGY 角色均可在向导选择 Gemini 4 Argon High、Carbon High、Hydrogen High 或手填型号，默认仍沿用原生 CLI 设置。临时 MCP worker 和需要全新上下文的独立 reviewer 继续在后台协作。
+新团队统一有主 Agent、工程与**研究与写作**（内部 `writer`）三个角色：推荐预设有全部 Codex、Claude Code 主控/研究写作配 Codex 工程，或 Claude Code / Codex / Antigravity。也可以在向导选择**自定义团队**，让三个角色各选 Codex、Claude Code、Antigravity 或 [Pi（Herdr / Rex）](docs/WORKBENCH.md#pi)，包括 AGY 主控以及没有 Codex 的组合。每个角色有独立的模型选择与会话；任意 AGY 角色均可在向导选择 Gemini 4 Argon High、Carbon High、Hydrogen High 或手填型号，默认仍沿用原生 CLI 设置。临时 MCP worker 和需要全新上下文的独立 reviewer 继续在后台协作。
 
 研究与写作角色可以定义问题、提出候选方法与推导草案、建议能区分假设的实验，并主写论文。例如主控并行派发方法讨论和基线实验，核验返回证据后调整后续派工，再组织基于结果的写作与 fresh MCP 审阅。待验证的想法、决定和交付沿原项目记录保存；这份职责可由任意已配置客户端或模型承担。
 

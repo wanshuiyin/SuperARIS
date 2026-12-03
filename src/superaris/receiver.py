@@ -119,8 +119,9 @@ def ensure_receiver(project: Path, binary: str = "herdr", enable: bool = False) 
                 raise ValueError("An active receiver belongs to another installation. Stop it with its original entry before switching; no second receiver was started.")
             if same_owner(existing.get("owner", {}), expected):
                 return {**status(project), "action": "reused"}
-            # A rebuilt Rex team can be ready while its old receiver is still exiting.
-            if expected.get("host") == "rex":
+            # Explicit owner recovery can finish while this installation's old
+            # receiver is still observing its lifetime change and exiting.
+            if expected.get("host", "herdr") in {"herdr", "rex"}:
                 deadline = time.monotonic() + 3
                 while held(owner_lock) and time.monotonic() < deadline:
                     time.sleep(0.05)

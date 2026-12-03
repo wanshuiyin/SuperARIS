@@ -173,6 +173,9 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
     s.add_argument("--caller-pane", help="explicit user-confirmed caller pane if verifying a managed caller")
     s.add_argument("--caller-native-session", help="known caller native session, never guessed from history")
     s.add_argument("--automation-owned", action="store_true", help="new roles are dedicated to automation; default human-input-safe notices")
+    rebind = sub.add_parser("rebind-main", help="reconnect the resumed Claude conversation in its original Herdr main pane")
+    rebind.add_argument("project", type=Path)
+    rebind.add_argument("--herdr-bin", default="herdr")
     context = sub.add_parser("context", help="prepare local role navigation/skills without sending input or changing its task")
     context.add_argument("project", type=Path)
     context.add_argument("--role", required=True)
@@ -306,6 +309,14 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
             project = args.project.expanduser().resolve()
             if not project.is_dir():
                 raise ValueError("Selected project directory does not exist")
+            if args.command == "rebind-main":
+                from .herdr_recovery import rebind_main
+                result = rebind_main(project, args.herdr_bin)
+                if interactive:
+                    print(tr("Claude 主控已接回。收件器：{action}", action=result["receiver"]["action"]))
+                else:
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
             if args.command == "board":
                 from .board import collect, open_tab, render, serve, watch
                 if args.tab:

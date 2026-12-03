@@ -20,7 +20,10 @@ the failing Herdr command, the recorded session and pane, and what it could
 observe there. Run the printed `pane get` and `pane process-info` commands in the
 same terminal to check again. A missing pane, a shell in the foreground, and a
 foreground client whose agent identity is unverified call for different follow-up.
-Startup keeps the original binding and delivery record for inspection.
+Startup keeps the original binding and delivery record for inspection. If the Claude lead exited, resume the saved conversation
+in the original Herdr pane and choose **Reconnect a resumed Claude lead
+conversation** in the wizard, or run `superaris rebind-main PROJECT`.
+See the [recovery steps](WINDOWS.md#main-pane-returns-to-powershell--主控退回终端).
 
 The AGY model menu offers Gemini 4 Argon High (`gemini-4-argon-high`), Carbon
 High (`gemini-4-carbon-high`) and Hydrogen High (`gemini-4-hydrogen-high`), plus

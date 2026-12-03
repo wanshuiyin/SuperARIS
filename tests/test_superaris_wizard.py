@@ -95,15 +95,6 @@ def environment(tmp_path):
     fake = FAKE_HERDR.replace(
         'assert sys.argv[1:3] == ["--session", "isolated-test"], sys.argv',
         'assert sys.argv[1] == "--session", sys.argv',
-    ).replace('state = json.loads(path.read_text())',
-              'import fcntl\n'
-              'state_lock = path.with_suffix(".lock").open("a")\n'
-              'fcntl.flock(state_lock, fcntl.LOCK_EX)\n'
-              'state = json.loads(path.read_text())'
-    ).replace('    path.write_text(json.dumps(state))',
-              '    temporary = path.with_name(path.name + "." + str(os.getpid()) + ".tmp")\n'
-              '    temporary.write_text(json.dumps(state))\n'
-              '    temporary.replace(path)'
     ).replace('if args == ["status"]:',
               'if not args:\n'
               '    if state.pop("replace_owner_on_attach", False):\n'

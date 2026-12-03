@@ -133,14 +133,20 @@ FAKE_HERDR = r'''
 import json, os, sys
 from pathlib import Path
 
+from superaris.platform import FileLock
+
 path = Path(os.environ["ARIS_TEST_HERDR_STATE"])
+# The receiver and foreground CLI can inspect the fake server concurrently.
+state_lock = FileLock(path.with_suffix(".lock")).acquire()
 state = json.loads(path.read_text())
 assert sys.argv[1:3] == ["--session", "isolated-test"], sys.argv
 args = sys.argv[3:]
 state["commands"].append(args)
 
 def save():
-    path.write_text(json.dumps(state))
+    temporary = path.with_name(path.name + "." + str(os.getpid()) + ".tmp")
+    temporary.write_text(json.dumps(state))
+    temporary.replace(path)
 
 def output(result):
     save()

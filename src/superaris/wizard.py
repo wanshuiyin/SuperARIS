@@ -308,7 +308,18 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 for role, record in records.items():
                     model = record.get("model") if pending else tr("原模型保持")
                     print(f"  {ui.role_label(role)} / {tr(LABELS.get(record['harness'], record['harness']))} / {model or tr('沿用已有设置')}")
-                action = choose(tr("如何继续"), [tr("继续原工作台"), tr("更换项目"), tr("取消")])
+                options = [tr("继续原工作台"), tr("更换项目"), tr("取消")]
+                main = old.get("roles", {}).get("main", {})
+                if host == "herdr" and main.get("harness") == "claude" and main.get("pane_id"):
+                    options.append(tr("接回已恢复的 Claude 主控会话"))
+                action = choose(tr("如何继续"), options)
+                if action == 4:
+                    from .herdr_recovery import resume_instructions
+                    print(resume_instructions(main, ui.language))
+                    if main.get("native_session_id") and choose(tr("请选择"), [
+                            tr("返回"), tr("已在原窗格恢复对话，现在接回主控")]) == 2:
+                        return Selection(["rebind-main", str(project)], False, ui_language=ui.language)
+                    continue
                 if action == 2:
                     continue
                 if action == 3:

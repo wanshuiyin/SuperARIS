@@ -114,16 +114,27 @@ main process is still alive and can be verified again, explicitly resume receivi
 superaris receiver "D:\research-project" --action start
 ```
 
-A newly launched client has a new process identity: ordinary `superaris` reentry
-rejects it, and `--owner` does not replace an already recorded main. There is
-currently no in-place main-replacement command. Preserve the records and resolve
-an explicit ownership handoff rather than deleting `.aris` or replaying unknown
-tasks. No command is automatically typed into the shell.
+If Claude Code was the lead and has exited, open the existing project in the
+wizard and select **Reconnect a resumed Claude lead conversation**. It shows
+the saved Claude session ID and original pane. In that pane, from the project
+directory, run the displayed `claude --resume` command. Once the conversation
+appears, confirm in the wizard, or run this from a separate PowerShell:
 
-请从另一个 PowerShell 查看上述状态和错误文件。只有原主控进程仍活着且重新通过核实后，
-才用 `receiver --action start` 恢复收件。重新启动客户端会改变进程身份，不能靠裸
-`superaris` 或 `--owner` 覆盖原绑定；当前没有原地替换主控命令。请保留记录，明确交接
-负责人，不删除 `.aris`、不重发未知任务，也不向 Shell 输入科研任务。
+```powershell
+superaris rebind-main "D:\research-project"
+```
+
+SuperARIS verifies the saved and live Claude session IDs, pane and project,
+updates the lead process binding and reconnects the receiver. A receiver you
+explicitly disabled stays disabled. Teammates, tasks and delivery receipts are
+preserved. If the original binding has no native session ID, the conversation can
+still be resumed manually in Claude, but SuperARIS cannot verify the handoff.
+
+如果原 Claude 主控已退出，在向导中选择原项目，再选「接回已恢复的 Claude 主控会话」。
+在提示的原 Herdr 窗格和项目目录中运行向导显示的 `claude --resume` 命令。看到原对话后，
+回到向导确认，或在另一个 PowerShell 运行上面的 `rebind-main` 命令。
+队友、任务和投递记录都会保留。如果启动记录缺少原 Claude 会话 ID，仍可在 Claude 中
+手动恢复对话，但 SuperARIS 无法核实并接回主控。
 
 ## Support and verification scope
 

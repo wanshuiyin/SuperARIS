@@ -71,12 +71,16 @@ def _agent_name(project: Path, role: str, agents: list[dict]) -> str:
 
 
 @contextmanager
-def _startup_target(client, operation: str, pane: str, kind: str, language: str):
+def _startup_target(client, operation: str, pane: str, kind: str, language: str, *, claude_main=None):
     try:
         yield
     except HerdrError as exc:
         if getattr(client, "host", None) not in {"orca", "rex"}:  # Herdr-only diagnostics.
             diagnostic = startup_target_diagnostic(client, exc, operation, pane, kind, language)
+            if claude_main and (diagnostic or getattr(exc, "owner_state", None) in {"shell", "changed"}):
+                from .herdr_recovery import resume_instructions
+                hint = resume_instructions(claude_main, language)
+                raise HerdrError(f"{diagnostic or exc}\n{hint}") from exc
             if diagnostic is not None:
                 raise HerdrError(diagnostic) from exc
         raise
@@ -214,7 +218,8 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
             if existing:
                 if host in {"orca", "rex"} and not existing.get("pane_id"):
                     raise HerdrError(f"Original {host.capitalize()} launch outcome is unknown; inspect its saved receipt and workspace before recovering this role")
-                with _startup_target(client, "agent get", existing["pane_id"], existing["harness"], language):
+                with _startup_target(client, "agent get", existing["pane_id"], existing["harness"], language,
+                                     claude_main=existing if role == "main" and existing["harness"] == "claude" else None):
                     live = verify_owner(client, existing, project)
                 current["roles"][role] = live
                 if existing.get("delivery", {}).get("phase") in {"attempting", "unknown"}:

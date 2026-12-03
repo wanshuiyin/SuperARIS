@@ -3,6 +3,14 @@
 language = "zh"
 
 _EN = {
+    "接回已恢复的 Claude 主控会话": "Reconnect a resumed Claude lead conversation",
+    "返回": "Back",
+    "已在原窗格恢复对话，现在接回主控": "I resumed the conversation in the original pane. Reconnect the lead now",
+    "Claude 主控已接回。收件器：{action}": "Claude lead reconnected. Receiver: {action}",
+    "工作台未记录原 Claude 会话 ID，无法核对并接回主控。可在 Claude 中手动恢复对话；请保留项目记录。":
+        "The workbench has no saved Claude session ID to verify. You can resume the conversation manually in Claude and keep the project records.",
+    "如果原主控已退出，在原 Herdr 窗格 {pane} 的项目目录中运行 {command}。等原对话出现后，选择「接回已恢复的 Claude 主控会话」。":
+        "If the lead exited, run {command} in the project directory in the original Herdr pane {pane}. Once the conversation appears, choose ‘Reconnect a resumed Claude lead conversation’.",
     "原 Rex 会话已关闭。用 --rebuild-missing 按原配置重建，所有角色将等待新分工。":
         "The original Rex sessions are gone. Use --rebuild-missing to rebuild the saved team and wait for fresh assignments.",
     "原 Rex 会话已关闭。按原配置重建工作台，并让所有角色等待新分工？[y/N]":

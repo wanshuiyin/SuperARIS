@@ -257,7 +257,8 @@ def startup_target_diagnostic(client: Herdr, error: HerdrError, operation: str,
     ])
 
 
-def verify_owner(client: Herdr, role: dict, project: Path) -> dict:
+def verify_owner(client: Herdr, role: dict, project: Path, *,
+                 resumed_claude: bool = False) -> dict:
     if getattr(client, "host", None) in {"orca", "rex"}:
         return client.verify_owner(role, project)
     agent = client.json("agent", "get", role["pane_id"])["agent"]
@@ -286,9 +287,17 @@ def verify_owner(client: Herdr, role: dict, project: Path) -> dict:
     if Path(live["cwd"]) != project:
         raise HerdrError(f"Owner effective cwd mismatch: {live['cwd']} != {project}")
     native = (agent.get("agent_session") or {}).get("value")
+    if resumed_claude:
+        saved = role.get("native_session_id")
+        if not isinstance(saved, str) or not saved.strip():
+            raise HerdrError("The saved main has no native session ID. Inspect the original Claude session and saved launch record; automatic rebind cannot establish continuity. Keep the existing workbench intact.")
+        if not isinstance(native, str) or not native.strip():
+            raise HerdrError("Herdr has not exposed the Claude native session ID. Wait for session detection and retry rebind; no replacement was adopted.")
+        if type(live.get("pid")) is not int or live["pid"] <= 0:
+            raise HerdrError("Rebind needs a positive observed foreground Claude PID")
     if role.get("native_session_id") and native and role["native_session_id"] != native:
         raise OwnerVerificationError("Native session changed; inspect ownership before rebinding", "changed")
-    if role.get("pid") and role["pid"] != live["pid"]:
+    if not resumed_claude and role.get("pid") and role["pid"] != live["pid"]:
         raise OwnerVerificationError("Foreground process changed; inspect ownership before rebinding", "changed")
     return {**role, **live, "native_session_id": native or role.get("native_session_id"),
             "status": agent.get("agent_status", "unknown"), "name": agent.get("name", role.get("name"))}

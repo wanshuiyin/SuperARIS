@@ -48,6 +48,8 @@ macOS 和 Linux 用 ↑/↓ 选择，模型菜单可输入名称或 ID 筛选。
 
 ## 2. 📢 近期更新
 
+- **2026-12-14** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) ⌨️ **启动向导更好用了。** macOS 和 Linux 可用 ↑/↓ 选择，输入名称或 ID 筛选模型。Windows 保留数字菜单。已有 Herdr 项目可直接打开原会话，无需重复派工。运行 `superaris reset` 并确认后，会解除项目绑定并停止对应的 Herdr 会话。感谢 [@harrytea](https://github.com/harrytea) 贡献新版向导，并改进 NAS 文件锁兼容性和 Herdr 窗格忙碌时的重试机制（[#21](https://github.com/wanshuiyin/SuperARIS/pull/21)）。
+
 - **2026-11-25** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) macOS 用户可用 `superaris start . --host rex` 在 Rex 原生终端窗格中启动团队，回到同一项目即可接续。[使用指南](docs/REX.md) · [#12](https://github.com/wanshuiyin/SuperARIS/pull/12)
 
 - **2026-11-16** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) 📊 **看清团队协作与交付**：浏览器看板、自动刷新的终端总览与 Herdr 独立协作进度标签页，展示谁在等谁、最近交付和下一步；首页新增双标签交互示例，可打开完整浏览器视图（[#9](https://github.com/wanshuiyin/SuperARIS/pull/9)、[指南](docs/BOARD.md)、[交互示例](https://wanshuiyin.github.io/SuperARIS/?case=progress&lang=zh#workbench)）。

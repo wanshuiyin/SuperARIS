@@ -46,6 +46,8 @@ For Orca, install and open the [official app](https://www.onorca.dev/) first; if
 
 ## 2. 📢 News
 
+- **2026-12-14** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) ⌨️ **A faster startup wizard.** On macOS and Linux, navigate with ↑/↓ and filter models by name or ID. Windows keeps its numbered menus. Reopen a Herdr session without resending tasks. After confirmation, `superaris reset` removes the project binding and stops the associated Herdr session. Thanks to [@harrytea](https://github.com/harrytea) for the new wizard, NAS file locking fixes and retries when a Herdr pane is busy ([#21](https://github.com/wanshuiyin/SuperARIS/pull/21)).
+
 - **2026-11-25** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) Use Rex as a workbench on macOS with `superaris start . --host rex`. The team runs in native Rex terminal blocks and resumes in the same project. [Setup guide](docs/REX.md) · [#12](https://github.com/wanshuiyin/SuperARIS/pull/12)
 
 - **2026-11-16** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) 📊 **See your team's handoffs:** inspect waits, reports and next steps in the browser board, auto-refreshing terminal view or an independent Herdr progress tab. Try the new two-tab homepage case and open its full browser view ([#9](https://github.com/wanshuiyin/SuperARIS/pull/9), [guide](docs/BOARD.md), [interactive case](https://wanshuiyin.github.io/SuperARIS/?case=progress&lang=en#workbench)).

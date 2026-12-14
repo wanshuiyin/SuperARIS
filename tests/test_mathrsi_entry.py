@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import cli, runtime, wizard
 from superaris.state import directory, write
 
@@ -54,7 +56,7 @@ def test_new_wizard_selects_mathrsi_without_writing(tmp_path, monkeypatch, defau
     monkeypatch.setattr(wizard, 'capabilities', lambda: {'herdr': 'herdr', 'orca': None,
                          'codex': 'codex', 'claude': None, 'agy': None, 'brew': None})
     answers = iter(['2', str(project), mode, str(repo), 'combinatorics', '1', '', '', '', '', '', '1'])
-    monkeypatch.setattr('builtins.input', lambda prompt: next(answers))
+    script_wizard(monkeypatch, lambda prompt: next(answers))
     selected = wizard.run(default_profile=default_profile)
     args = cli.parser().parse_args(selected.arguments)
     assert args.profile == 'mathrsi'
@@ -70,7 +72,7 @@ def test_cancel_mathrsi_wizard_never_creates_project(tmp_path, monkeypatch):
     monkeypatch.setattr(wizard, 'capabilities', lambda: {'herdr': 'herdr', 'orca': None,
                          'codex': 'codex', 'claude': None, 'agy': None, 'brew': None})
     answers = iter(['2', str(project), 'q'])
-    monkeypatch.setattr('builtins.input', lambda prompt: next(answers))
+    script_wizard(monkeypatch, lambda prompt: next(answers))
     with pytest.raises(wizard.Cancelled):
         wizard.run(default_profile='mathrsi')
     assert not project.exists()
@@ -87,8 +89,8 @@ def test_pending_mathrsi_recovery_keeps_original_arguments(tmp_path, monkeypatch
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(wizard, 'capabilities', lambda: {'herdr': 'herdr', 'orca': None,
                          'codex': 'codex', 'claude': None, 'agy': None, 'brew': None})
-    answers = iter(['2', str(project), '1', '1'])
-    monkeypatch.setattr('builtins.input', lambda prompt: next(answers))
+    answers = iter(['2', str(project), '1'])
+    script_wizard(monkeypatch, lambda prompt: next(answers))
     before = (directory(project) / 'launch.json').read_text()
     assert wizard.run().arguments == original
     assert (directory(project) / 'launch.json').read_text() == before
@@ -179,6 +181,7 @@ def test_interactive_confirmation_persists_profile_before_failed_launch(tmp_path
     arguments = ['start', str(project), '--profile', 'mathrsi', '--mathrsi-repo', str(repo)]
     monkeypatch.setattr(cli.sys.stdin, 'isatty', lambda: True)
     monkeypatch.setattr(cli.sys.stdout, 'isatty', lambda: True)
+    monkeypatch.setattr(wizard.tui, "available", lambda: True)
     monkeypatch.setattr(wizard, 'run', lambda: wizard.Selection(arguments, False, ui_language='en'))
     def fail(plan, args):
         assert json.loads((directory(project) / 'research-profile.json').read_text()) == plan['research_profile']

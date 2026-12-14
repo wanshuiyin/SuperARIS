@@ -32,7 +32,7 @@ def language_terminal(language_environment):
     terminals = []
 
     def create(cwd=None):
-        term = Terminal([], cwd or language_environment["root"], language_environment["env"], language=None)
+        term = Terminal([], cwd or language_environment["root"], {**language_environment["env"], "TERM": "xterm-256color", "NO_COLOR": "1"}, language=None)
         terminals.append(term)
         return term
 
@@ -42,34 +42,32 @@ def language_terminal(language_environment):
         term.close()
 
 
-def choose_language(term, language, default=1):
-    term.expect("界面语言 / Interface language")
-    term.expect(f"请选择语言 / Choose language [{default}]")
+def choose_language(term, language):
+    term.expect("界面语言 / Language")
+    term.expect("English")
     assert "简体中文" in term.text and "English" in term.text
-    before = len(term.text)
-    term.line("2" if language == "en" else "1")
-    return before
+    term.choose(2 if language == "en" else 1)
+    return term.position
 
 
 def select_project_en(term, project):
-    term.expect("[1/4] Choose a project")
     term.expect("Project directory")
     term.line(str(project))
 
 
 def summary_en(term):
     term.expect("Research mode")
-    term.line("1")
+    term.choose("1")
     term.expect("Client combination")
-    term.line("3")
+    term.choose("3")
     for _ in range(3):
-        term.expect("Model selection")
+        term.expect("Type to filter")
         term.line()
     term.expect("Workbench name")
     term.line()
     term.expect("Task (leave blank")
     term.line()
-    term.expect("[4/4] Startup summary")
+    term.expect("Launch summary")
     term.expect("Choose an option")
 
 
@@ -85,7 +83,7 @@ def test_language_is_first_actual_terminal_choice_and_summary_cancel_is_read_onl
     else:
         select_project(term, project)
         summary(term)
-    term.line("3")
+    term.choose("3")
     assert term.finish() == 0, term.text
     assert not project.exists()
     assert json.loads(fixture["state"].read_text())["commands"] == []
@@ -108,7 +106,7 @@ def test_confirmed_new_labels_follow_ui_language_without_changing_task_language(
     else:
         select_project(term, fixture["project"])
         summary(term)
-    term.line("1")
+    term.choose("1")
     assert term.finish() == 0, term.text
     bound = json.loads((fixture["project"] / ".aris/workbench/launch.json").read_text())
     assert bound["ui_language"] == language
@@ -147,13 +145,11 @@ def test_bound_resume_changes_only_ui_preference_and_retains_unknown_assignment(
     launch.write_text(json.dumps(before))
     commands_before = len(json.loads(fixture["state"].read_text())["commands"])
     term = language_terminal(cwd=fixture["project"])
+    term.expect("如何继续")
+    term.choose(5)
     choose_language(term, "en")
-    select_project_en(term, fixture["project"])
     term.expect("How to continue")
-    term.line("1")
-    term.expect("Recovery summary")
-    term.expect("Choose an option")
-    term.line("1")
+    term.choose("1")
     assert term.finish() == 0, term.text
     after = json.loads(launch.read_text())
     assert after["ui_language"] == "en"
@@ -174,24 +170,22 @@ def test_pending_resume_changes_ui_but_preserves_original_launch_arguments(langu
     choose_language(first, "zh")
     select_project(first, fixture["project"])
     summary(first, models=["", "3", "3"])
-    first.line("1")
+    first.choose("1")
     first.expect("客户端仍在等待")
-    first.line("2")
+    first.choose("2")
     assert first.finish() == 0, first.text
     launch = fixture["project"] / ".aris/workbench/launch.json"
     before = json.loads(launch.read_text())
     original_pending = before["pending_start"]
     original_roles = before["roles"]
     second = language_terminal(cwd=fixture["project"])
+    second.expect("如何继续")
+    second.choose(5)
     choose_language(second, "en")
-    select_project_en(second, fixture["project"])
     second.expect("How to continue")
-    second.line("1")
-    second.expect("Recovery summary")
-    second.expect("Choose an option")
-    second.line("1")
+    second.choose("1")
     second.expect("The client is still waiting")
-    second.line("2")
+    second.choose("2")
     assert second.finish() == 0, second.text
     after = json.loads(launch.read_text())
     assert after["ui_language"] == "en"
@@ -207,9 +201,7 @@ def test_saved_cwd_language_is_first_screen_default_and_cancel_does_not_write(la
     launch.write_text(json.dumps({"ui_language": "en", "session": "original", "roles": {"main": {"harness": "codex"}}}))
     before = launch.read_bytes()
     term = language_terminal(cwd=fixture["project"])
-    term.expect("请选择语言 / Choose language [2]")
-    term.line()
-    term.expect("Project directory")
+    term.expect("How to continue")
     term.line("q")
     assert term.finish() == 0, term.text
     assert "Startup cancelled" in term.text

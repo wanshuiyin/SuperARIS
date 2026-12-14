@@ -143,7 +143,7 @@ class AttachedProject:
     def choose_team(self):
         select_project(self.term, self.project)
         summary(self.term, models=["", "3", "3"])
-        self.term.line("1")
+        self.term.choose("1")
         wait_until(self.entered.exists)
 
     def update(self, change):

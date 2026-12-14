@@ -43,11 +43,20 @@ class FileLock:
                     time.sleep(0.05)
         else:
             import fcntl
-            try:
-                fcntl.flock(self.stream, fcntl.LOCK_EX | (0 if self.blocking else fcntl.LOCK_NB))
-            except BlockingIOError as exc:
-                self.stream.close(); self.stream = None
-                raise LockBusy(str(self.path)) from exc
+            # Some NAS clients support LOCK_NB but reject blocking flock with
+            # ENOSYS. Poll the same kernel lock, as the Windows path does.
+            while True:
+                try:
+                    fcntl.flock(self.stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError as exc:
+                    if not self.blocking:
+                        self.stream.close(); self.stream = None
+                        raise LockBusy(str(self.path)) from exc
+                    time.sleep(0.05)
+                except OSError:
+                    self.stream.close(); self.stream = None
+                    raise
         return self
 
     def release(self):

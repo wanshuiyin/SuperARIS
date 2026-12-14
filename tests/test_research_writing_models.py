@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import cli, ui, wizard
 from tests.test_custom_team import caps, select
 from tests.test_workbench_context_command import project_context, invoke  # noqa: F401
@@ -17,16 +19,16 @@ from tests.test_superaris_wizard import Terminal, environment  # noqa: F401
 def test_agy_shortcuts_for_every_role_and_previous_choice(monkeypatch, role, number, model):
     prompts = []
     answers = iter([number, ""])
-    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or next(answers))
+    script_wizard(monkeypatch, lambda prompt: prompts.append(prompt) or next(answers))
     assert wizard.select_model(role, "agy", None) == model
     assert wizard.select_model(role, "agy", model) == model
-    assert prompts[-1].endswith(f"[{number}]{ui.tr('：')}")
+    assert prompts[-1].endswith(f"[{number}]")
 
 
 def test_native_default_manual_and_codex_choice_remain(monkeypatch):
     answers = iter(["", "2", "custom-native-model", "", "", "3"])
     prompts = []
-    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or next(answers))
+    script_wizard(monkeypatch, lambda prompt: prompts.append(prompt) or next(answers))
     assert wizard.select_model("main", "agy", None) is None
     assert wizard.select_model("writer", "agy", None) == "custom-native-model"
     assert wizard.select_model("writer", "agy", "custom-native-model") == "custom-native-model"
@@ -43,8 +45,7 @@ def test_back_keeps_all_three_model_choices_and_original_role_ids(monkeypatch, t
                                           "engineer": "gemini-4-hydrogen-high",
                                           "writer": "gemini-4-argon-high"}
     assert cli.assignments(args.role) == dict.fromkeys(("main", "engineer", "writer"), "agy")
-    assert [p for p in prompts if "Model selection" in p][-3:] == [
-        "Model selection [4]: ", "Model selection [5]: ", "Model selection [3]: "]
+    assert [p[-3:] for p in prompts if "— Model" in p][-3:] == ["[4]", "[5]", "[3]"]
     assert not (tmp_path / "not-created").exists()
 
 
@@ -87,25 +88,25 @@ def test_real_pty_agy_choices_preview_and_cancel(environment, language):
         term.line(str(project))
         if language == "en":
             term.expect("Research mode")
-            term.line("1")
+            term.choose("1")
         term.expect("客户端组合" if language == "zh" else "Client combination")
-        term.line("4")
+        term.choose("4")
         for _ in range(3):
             term.expect("— 客户端" if language == "zh" else "— Client")
-            term.line("3")
+            term.choose("3")
         for number in ("4", "5", "3"):
             term.expect("Gemini 4 Hydrogen High")
-            term.expect("模型选择" if language == "zh" else "Model selection")
-            term.line(number)
+            term.expect("输入筛选" if language == "zh" else "Type to filter")
+            term.choose(number)
         term.expect("工作台名称" if language == "zh" else "Workbench name")
         assert ("研究与写作 / AGY" if language == "zh" else "Research & Writing / AGY") in term.text
         term.line()
         term.expect("本次任务" if language == "zh" else "Task (leave blank")
         term.line()
-        term.expect("[4/4]")
+        term.expect("启动摘要" if language == "zh" else "Launch summary")
         term.expect("请选择" if language == "zh" else "Choose an option")
         assert all(model in term.text for model in ("gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-argon-high"))
-        term.line("3")
+        term.choose("3")
         assert term.finish() == 0, term.text
         assert not project.exists()
         assert json.loads(fixture["state"].read_text())["commands"] == []

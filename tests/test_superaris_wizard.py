@@ -24,18 +24,25 @@ SUPERARIS = CLI
 
 
 class Terminal:
-    def __init__(self, args, cwd, env, language=""):
+    def __init__(self, args, cwd, env, language="", *, size=(32, 140)):
         self.pid, self.master = pty.fork()
         if self.pid == 0:
+            if size:
+                import fcntl
+                import struct
+                import termios
+                fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *size, 0, 0))
             os.chdir(cwd)
+            if language is not None:
+                env = {**env, "TERM": "xterm-256color", "NO_COLOR": "1"}
             os.execvpe(SUPERARIS[0], [*SUPERARIS, *args], env)
         self.text = ""
         self.position = 0
         self.decoder = codecs.getincrementaldecoder("utf-8")()
         self.exited = False
         if language is not None:
-            self.expect("请选择语言 / Choose language")
-            self.line(language)
+            self.expect("界面语言 / Language")
+            self.choose(language)
 
     def read(self, timeout=0.05):
         if not select.select([self.master], [], [], timeout)[0]:
@@ -49,14 +56,22 @@ class Terminal:
         self.text += self.decoder.decode(chunk)
 
     def expect(self, text, timeout=10):
-        if "客户端组合" in text:
+        if text == "客户端组合":
             self.expect("研究模式", timeout)
-            self.line("1")  # Existing startup regressions use ARIS mode.
+            self.choose("1")  # Existing startup regressions use ARIS mode.
+            text = "◆ 客户端组合\r\n"
         deadline = time.monotonic() + timeout
         while text not in self.text[self.position:]:
             assert time.monotonic() < deadline, f"Missing {text!r} in terminal:\n{self.text}"
             self.read()
         self.position = self.text.index(text, self.position) + len(text)
+
+    def choose(self, index):
+        # Absolute menu choice, independent of the saved default.
+        keys = "\x1b[H" + "\x1b[B" * (int(index) - 1) if index else ""
+        os.write(self.master, (keys + "\r").encode())
+        self.expect("\x1b[?25h")
+        self.expect("\n")  # Consume the completed selection before waiting for another menu.
 
     def line(self, value=""):
         os.write(self.master, (value + "\n").encode())
@@ -156,22 +171,21 @@ def terminal(environment):
 
 
 def select_project(term, project):
-    term.expect("[1/4] 选择项目")
     term.expect("项目目录")
     term.line(str(project))
 
 
 def summary(term, combo="3", task="", models=None):
     term.expect("客户端组合")
-    term.line(combo)
+    term.choose(combo)
     for model_choice in models or [""] * 3:
-        term.expect("模型选择")
-        term.line(model_choice)
+        term.expect("输入筛选")
+        term.choose(model_choice)
     term.expect("工作台名称")
     term.line()
     term.expect("本次任务")
     term.line(task)
-    term.expect("[4/4] 启动摘要")
+    term.expect("启动摘要")
     term.expect("请选择")
 
 
@@ -205,7 +219,7 @@ def test_actual_terminal_three_role_summary_cancel_keeps_new_spaces_path_absent(
     assert "工程 / Codex" in term.text
     assert "研究与写作 / AGY" in term.text
     assert "任务：暂不安排" in term.text
-    term.line("3")
+    term.choose("3")
     assert term.finish() == 0
     assert "已取消启动" in term.text
     assert not path.exists()
@@ -228,8 +242,9 @@ def test_missing_selected_client_is_actionable_and_never_invoked(environment, te
     term = terminal()
     select_project(term, environment["project"])
     term.expect("客户端组合")
-    term.line("3")
+    term.choose("3")
     term.expect("请先安装该组合缺少的客户端并完成原生登录")
+    term.expect("仅 Codex")
     term.line("q")
     assert term.finish() == 0
     assert "缺少 Antigravity（AGY）" in term.text
@@ -241,11 +256,11 @@ def test_summary_return_keeps_selection_and_creates_no_project(environment, term
     term = terminal("start")
     select_project(term, path)
     summary(term)
-    term.line("2")
-    term.expect("[1/4] 选择项目")
+    term.choose("2")
     term.expect("项目目录")
     term.line()
-    term.expect("客户端组合 [3]")
+    term.expect("客户端组合")
+    term.expect("● CC + Codex + AGY")
     term.line("q")
     assert term.finish() == 0
     assert not path.exists()
@@ -257,23 +272,23 @@ def test_summary_return_can_clear_previous_task_without_creating_project(environ
     term = terminal()
     select_project(term, path)
     summary(term, combo="1", task="This task should be cleared explicitly.")
-    term.line("2")
+    term.choose("2")
     select_project(term, path)
     term.expect("客户端组合")
-    term.line("1")
+    term.choose("1")
     for _ in range(3):
-        term.expect("模型选择")
+        term.expect("输入筛选")
         term.line()
     term.expect("工作台名称")
     term.line()
     term.expect("任务安排")
-    term.line("3")
-    term.expect("[4/4] 启动摘要")
+    term.choose("3")
+    term.expect("启动摘要")
     term.expect("请选择")
-    last_summary = term.text.rsplit("[4/4] 启动摘要", 1)[1]
+    last_summary = term.text.rsplit("启动摘要", 1)[1]
     assert "This task should be cleared explicitly." not in last_summary
     assert "任务：暂不安排" in last_summary
-    term.line("3")
+    term.choose("3")
     assert term.finish() == 0
     assert not path.exists()
     assert json.loads(environment["state"].read_text())["commands"] == []
@@ -288,7 +303,7 @@ def test_actual_terminal_confirmation_reaches_existing_runtime_with_three_active
     select_project(term, path)
     summary(term, models=["", "", "3"])
     assert not path.exists()
-    term.line("1")
+    term.choose("1")
     assert term.finish() == 0, term.text
     bound = json.loads((path / ".aris/workbench/launch.json").read_text())
     assert set(bound["roles"]) == {"main", "engineer", "writer"}
@@ -320,10 +335,7 @@ def test_actual_terminal_bound_project_resume_keeps_role_models_tasks_and_packet
     term = terminal()
     select_project(term, project)
     term.expect("如何继续")
-    term.line("1")
-    term.expect("恢复摘要")
-    term.expect("请选择")
-    term.line("1")
+    term.choose("1")
     assert term.finish() == 0, term.text
     after = json.loads((project / ".aris/workbench/launch.json").read_text())
     assert after["session"] == "original-session"
@@ -345,21 +357,21 @@ def test_actual_terminal_blocked_native_trust_reuses_owner_and_finishes_selected
     term = terminal()
     select_project(term, project)
     term.expect("客户端组合")
-    term.line("3")
-    term.expect("模型选择")
-    term.line("2")
-    term.expect("模型 ID")
+    term.choose("3")
+    term.expect("输入筛选")
+    term.choose("2")
+    term.expect("模型 ID：")
     term.line("user-configured-cc-model")
     for _ in range(2):
-        term.expect("模型选择")
-        term.line("3")
+        term.expect("输入筛选")
+        term.choose("3")
     term.expect("工作台名称")
     term.line("Readable trust handoff")
     term.expect("本次任务")
     term.line("Wait for the user's scoped assignment.")
-    term.expect("[4/4] 启动摘要")
+    term.expect("启动摘要")
     term.expect("请选择")
-    term.line("1")
+    term.choose("1")
     assert term.finish() == 0, term.text
     bound = json.loads((project / ".aris/workbench/launch.json").read_text())
     assert set(bound["roles"]) == {"main", "engineer", "writer"}
@@ -390,9 +402,9 @@ def test_retained_blocked_wizard_resume_restores_original_three_role_selection(e
     first = terminal()
     select_project(first, project)
     summary(first, models=["", "3", "3"])
-    first.line("1")
+    first.choose("1")
     first.expect("客户端仍在等待")
-    first.line("2")
+    first.choose("2")
     assert first.finish() == 0, first.text
     launch = project / ".aris/workbench/launch.json"
     retained = json.loads(launch.read_text())
@@ -408,12 +420,9 @@ def test_retained_blocked_wizard_resume_restores_original_three_role_selection(e
     second = terminal()
     select_project(second, project)
     second.expect("如何继续")
-    second.line("1")
-    second.expect("恢复摘要")
-    second.expect("请选择")
     assert "gpt-6.1-sol" in second.text
     assert "gemini-4-argon-high" in second.text
-    second.line("1")
+    second.choose("1")
     assert second.finish() == 0, second.text
     complete = json.loads(launch.read_text())
     assert not complete.get("pending_start")
@@ -472,7 +481,7 @@ def test_replaced_owner_during_native_handoff_keeps_original_pin_and_stops_new_t
     term = terminal()
     select_project(term, environment["project"])
     summary(term)
-    term.line("1")
+    term.choose("1")
     assert term.finish() != 0, term.text
     assert "process changed" in term.text.lower()
     bound = json.loads((environment["project"] / ".aris/workbench/launch.json").read_text())

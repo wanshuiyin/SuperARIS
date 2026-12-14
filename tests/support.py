@@ -34,3 +34,22 @@ def make_aris_repo(path: Path) -> Path:
     )
     (path / "LICENSE").write_text("Synthetic test fixture created for SuperARIS behavior tests.\n")
     return path
+
+
+def script_wizard(monkeypatch, answer):
+    """Supply indexed menu decisions and free text to wizard unit tests."""
+    from superaris import wizard
+
+    def pick(title, options, default=1, **kwargs):
+        print(title, *options, sep="\n")
+        value = answer(f"{title} [{default}]")
+        if value == "q":
+            raise wizard.Cancelled
+        if value == "b":
+            return None
+        index = int(value or default)
+        assert 1 <= index <= len(options), (title, index)
+        return index
+
+    monkeypatch.setattr(wizard.tui, "pick", pick)
+    monkeypatch.setattr("builtins.input", answer)

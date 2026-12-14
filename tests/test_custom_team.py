@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import cli, runtime, ui, wizard
 from tests.test_aris_workbench import fake_herdr, project  # noqa: F401
 from tests.test_orca_runtime import setup as orca_setup  # noqa: F401
@@ -31,7 +33,7 @@ def select(monkeypatch, tmp_path, answers, available, bound=None):
         prompts.append(prompt)
         return next(iterator)
 
-    monkeypatch.setattr("builtins.input", reply)
+    script_wizard(monkeypatch, reply)
     previous = ui.language
     try:
         return wizard.run(), prompts
@@ -104,9 +106,9 @@ def test_back_keeps_custom_roles_and_cancel_writes_nothing(monkeypatch, tmp_path
     selection, prompts = select(monkeypatch, tmp_path, answers, caps())
     assert selection is None and list(tmp_path.iterdir()) == []
     combo = [p for p in prompts if "Client combination" in p]
-    assert combo[-1].endswith("[4]: ")
+    assert combo[-1].endswith("[4]")
     main = [p for p in prompts if "Main:" in p and " — Client" in p]
-    assert len(main) == 2 and main[-1].endswith("[3]: ")
+    assert len(main) == 2 and main[-1].endswith("[3]")
 
 
 @pytest.mark.parametrize("pending", [False, True])
@@ -123,7 +125,7 @@ def test_custom_existing_or_pending_reentry_keeps_original_contract(monkeypatch,
         bound["pending_start"] = {"arguments": args.start_arguments, "roles": plan["roles"]}
         bound["roles"] = {"main": bound["roles"]["main"]}
     original = deepcopy(bound)
-    selection, prompts = select(monkeypatch, tmp_path, ["2", str(tmp_path), "1", "1"], caps("orca"), bound)
+    selection, prompts = select(monkeypatch, tmp_path, ["1"], caps("orca"), bound)
     assert bound == original
     assert not any("Client combination" in prompt for prompt in prompts)
     if pending:

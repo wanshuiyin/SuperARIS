@@ -173,6 +173,7 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
     s.add_argument("--caller-pane", help="explicit user-confirmed caller pane if verifying a managed caller")
     s.add_argument("--caller-native-session", help="known caller native session, never guessed from history")
     s.add_argument("--automation-owned", action="store_true", help="new roles are dedicated to automation; default human-input-safe notices")
+    sub.add_parser("reset", help="remove the local binding and stop its Herdr session after confirmation")
     rebind = sub.add_parser("rebind-main", help="reconnect the resumed Claude conversation in its original Herdr main pane")
     rebind.add_argument("project", type=Path)
     rebind.add_argument("--herdr-bin", default="herdr")
@@ -266,6 +267,57 @@ def prepare_role_context(project: Path, args: argparse.Namespace) -> dict:
             "assignment_changed": False, **result}
 
 
+def _reset(project: Path) -> int:
+    import subprocess
+    from .client import Herdr
+    from .hosts import selected_host
+    from .transport import endpoint_exists
+    from . import tui, ui
+    from .runtime import binding
+    from .state import directory, launch_lock
+    from .ui import tr
+
+    current = binding(project)
+    if not current:
+        print("当前目录没有工作台绑定。 / No workbench binding in this directory.")
+        return 0
+    if not isinstance(current, dict) or current.get("project") != str(project):
+        raise ValueError("Workbench record does not match this directory")
+    if not tui.available():
+        raise ValueError("Reset requires an interactive terminal that supports the wizard")
+    ui.set_language(current.get("ui_language", "zh"))
+    print(tr("项目目录"), project)
+    client = None
+    if selected_host(current) == "herdr":
+        client = Herdr(current.get("session") or "")
+        print(tr("将停止 Herdr 会话 {session} 和其中所有进程，保留已保存的对话历史。", session=client.session))
+        options = [tr("解除绑定并关闭原 Herdr 会话"), tr("取消")]
+        confirm = 1
+    else:
+        print(tr("仅删除工作台绑定，不备份。保留原会话和对话历史。"))
+        options = [tr("取消"), tr("确认删除绑定")]
+        confirm = 2
+    try:
+        choice = tui.pick(tr("如何重置？"), options, default=options.index(tr("取消")) + 1)
+    except (EOFError, KeyboardInterrupt):
+        choice = None
+    if choice != confirm:
+        print(tr("已取消重置。"))
+        return 0
+    with launch_lock(project):
+        if binding(project) != current:
+            raise ValueError(tr("绑定已变化，未删除。"))
+        if client and endpoint_exists(client.socket_path()):
+            try:
+                subprocess.run([client.binary, "session", "stop", client.session],
+                               check=True, timeout=30, stdin=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise RuntimeError(tr("无法确认 Herdr 会话已关闭，保留原绑定。")) from exc
+        (directory(project) / "launch.json").unlink()
+    print(tr("已解除绑定。再次运行 superaris 可重新配置工作台。"))
+    return 0
+
+
 def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     command_parser = parser(prog)
@@ -277,6 +329,13 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
                   "脚本用法 / Scripts: superaris start PROJECT [options].")
             command_parser.print_help()
             return 0
+        from . import tui
+        if not tui.available():
+            print("启动向导需要支持方向键的 POSIX 终端（至少 32 列、6 行）。未启动会话。\n"
+                  "The wizard needs a POSIX terminal with arrow keys (at least 32 columns × 6 rows). "
+                  "No sessions started.\n"
+                  f"命令行 / CLI: {prog} start PROJECT [options]", file=sys.stderr)
+            return 2
         from .wizard import Cancelled, run
         from .ui import tr
         try:
@@ -302,6 +361,26 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
         if args.command == "start" and args.project is None:
             command_parser.error("start requires PROJECT; run bare superaris in an interactive terminal for the wizard")
     try:
+        if args.command == "reset":
+            return _reset(Path.cwd().resolve())
+        if interactive and selection.open_herdr:
+            from .hosts import selected_host
+            from .runtime import attach, binding, save_binding
+            from .state import launch_lock
+
+            project = args.project.resolve()
+            current = binding(project)
+            if (selected_host(current) != "herdr" or current.get("session") != args.session
+                    or current.get("project") != str(project) or current.get("pending_start")):
+                raise ValueError(tr("确认期间工作台发生变化，未更新绑定。"))
+            if current.get("ui_language", "zh") != args.ui_language:
+                with launch_lock(project):
+                    if binding(project) != current:
+                        raise ValueError(tr("确认期间工作台发生变化，未更新绑定。"))
+                    save_binding(project, {**current, "ui_language": args.ui_language})
+            if attach(project, args.herdr_bin):
+                raise ValueError(tr("无法打开原 Herdr 会话。"))
+            return 0
         if args.command == "update":
             from .updater import update
             return update(args.check)

@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import client, cli, state, wizard
 from tests.test_aris_workbench import FAKE_HERDR, start
 
@@ -88,11 +90,33 @@ def test_executable_suffix_and_node_wrapper_keep_owner_identity(tmp_path):
         client.verify_owner(Owner(), {"pane_id": "w1:p1", "harness": "codex", "pid": 123, "native_session_id": "original"}, tmp_path)
 
 
+def test_windows_numbered_wizard_and_reset_default(tmp_path, monkeypatch, capsys):
+    from superaris import tui, ui
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tui, "WINDOWS", True)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(ui, "language", "zh")
+    answers = iter(["9", "2", "q", ""])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli.main([]) == 0
+    output = capsys.readouterr().out
+    assert "2. English" in output and ui.language == "en"
+    assert "\033[" not in output and not list(tmp_path.iterdir())
+
+    record = state.directory(tmp_path) / "launch.json"
+    bound = {"project": str(tmp_path.resolve()), "session": "original", "ui_language": "en"}
+    state.write(record, bound)
+    assert cli.main(["reset"]) == 0
+    assert "Reset cancelled" in capsys.readouterr().out
+    assert state.read(record) == bound
+
+
 def test_wizard_cancel_does_not_install_or_write(tmp_path, monkeypatch):
-    import builtins
     answers = iter(["2", "q"])
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(builtins, "input", lambda _: next(answers))
+    script_wizard(monkeypatch, lambda _: next(answers))
     monkeypatch.setattr(wizard, "capabilities", lambda: dict.fromkeys(("herdr", "codex", "claude", "agy", "brew")))
     with pytest.raises(wizard.Cancelled):
         wizard.run()

@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import hosts, runtime, ui, wizard
 
 
@@ -30,7 +32,7 @@ def available(herdr=None, orca=None, app=None, brew=None):
 
 def select(monkeypatch, tmp_path, answers, caps, bound=None):
     monkeypatch.chdir(tmp_path)
-    record = bound or {}
+    record = {**bound, "ui_language": "en"} if bound else {}
     monkeypatch.setattr(runtime, "binding", lambda path: record)
     monkeypatch.setattr(wizard, "capabilities", lambda: caps)
     prompts = []
@@ -42,7 +44,7 @@ def select(monkeypatch, tmp_path, answers, caps, bound=None):
             return "1"  # Existing host tests keep their ARIS research mode.
         return next(iterator)
 
-    monkeypatch.setattr("builtins.input", reply)
+    script_wizard(monkeypatch, reply)
     return wizard.run(), prompts
 
 
@@ -93,7 +95,7 @@ def test_bound_project_never_offers_host_choice_or_changes_pending_arguments(
     if pending:
         bound["pending_start"] = {"arguments": arguments, "roles": [{"role": "main", "harness": "codex", "model": "original-model"}]}
     original = deepcopy(bound)
-    selection, prompts = select(monkeypatch, tmp_path, ["2", str(tmp_path), "1", "1"],
+    selection, prompts = select(monkeypatch, tmp_path, ["1"],
                                 available(herdr="herdr", orca="orca"), bound)
     assert bound == original
     assert not any("Workbench host" in prompt or "Model selection" in prompt for prompt in prompts)
@@ -132,7 +134,7 @@ def test_interruption_at_host_choice_has_no_side_effects(monkeypatch, tmp_path, 
         except StopIteration:
             raise interruption
 
-    monkeypatch.setattr("builtins.input", reply)
+    script_wizard(monkeypatch, reply)
     with pytest.raises(interruption):
         wizard.run()
     assert list(tmp_path.iterdir()) == []
@@ -253,7 +255,7 @@ def test_orca_ui_immediate_return_waits_for_explicit_continue_then_finishes_orig
             fixture.bound["roles"][role] = {**fixture.original, "pane_id": role, "status": "idle", "harness": harness}
         return {"roles": deepcopy(fixture.bound["roles"])}
 
-    monkeypatch.setattr("builtins.input", answer)
+    script_wizard(monkeypatch, answer)
     monkeypatch.setattr(runtime, "start", start)
     result = wizard.launch(fixture.plan, fixture.args)
     assert set(result["roles"]) == {"main", "engineer", "writer"}
@@ -275,7 +277,7 @@ def test_orca_keep_or_interrupt_preserves_owner_and_pending_no_start(monkeypatch
             raise KeyboardInterrupt
         return answer
 
-    monkeypatch.setattr("builtins.input", reply)
+    script_wizard(monkeypatch, reply)
     monkeypatch.setattr(runtime, "start", lambda *args: pytest.fail("blocked owner must not be restarted"))
     assert wizard.launch(fixture.plan, fixture.args) is None
     assert fixture.bound["pending_start"] == before["pending_start"]
@@ -287,7 +289,7 @@ def test_orca_keep_or_interrupt_preserves_owner_and_pending_no_start(monkeypatch
 def test_orca_still_blocked_after_continue_never_retries_start(monkeypatch, orca_startup):
     fixture = orca_startup
     answers = iter(["1", "2"])
-    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    script_wizard(monkeypatch, lambda prompt: next(answers))
     monkeypatch.setattr(runtime, "start", lambda *args: pytest.fail("native wait is still active"))
     assert wizard.launch(fixture.plan, fixture.args) is None
     assert fixture.calls["open"] == ["original-terminal", "original-terminal"]
@@ -306,7 +308,7 @@ def test_orca_start_error_with_native_wait_keeps_one_attempt_until_user_returns(
         raise HerdrError("native trust required")
 
     monkeypatch.setattr(runtime, "start", start)
-    monkeypatch.setattr("builtins.input", lambda prompt: "2")
+    script_wizard(monkeypatch, lambda prompt: "2")
     assert wizard.launch(fixture.plan, fixture.args) is None
     assert fixture.calls["start"] == ["attempt"]
     assert fixture.calls["open"] == ["original-terminal"]
@@ -340,7 +342,7 @@ def test_orca_owner_change_after_ui_open_stops_before_any_new_start(monkeypatch,
         fixture.fake.replaced = True
         return "1"
 
-    monkeypatch.setattr("builtins.input", reply)
+    script_wizard(monkeypatch, reply)
     monkeypatch.setattr(runtime, "start", lambda *args: pytest.fail("changed owner must stop startup"))
     with pytest.raises(HerdrError, match="incarnation changed"):
         wizard.launch(fixture.plan, fixture.args)
@@ -371,13 +373,13 @@ def test_recovery_uses_existing_recorded_orca_cli_when_not_in_path_or_app(
             original_args += ["--orca-bin=" + str(launcher)]
     before = deepcopy(bound)
     monkeypatch.setattr(hosts.shutil, "which", lambda binary: None)
-    selection, prompts = select(monkeypatch, tmp_path, ["2", str(tmp_path), "1", "1"], available(), bound)
+    selection, prompts = select(monkeypatch, tmp_path, ["1"], available(), bound)
     assert selection is not None
     assert bound == before
     if source != "binding":
         assert selection.arguments == original_args
     output = capsys.readouterr().out
-    assert "Orca: CLI found" in output
+    assert "Existing workbench" in output and "Orca" in output
     assert "install and open Orca" not in output
     assert not any("Workbench host" in prompt for prompt in prompts)
 
@@ -386,7 +388,7 @@ def test_invalid_recorded_cli_is_reported_as_original_entry_not_new_install(monk
     bound = {"host": "orca", "orca_bin": str(tmp_path / "missing-original-orca"),
              "session": "original-orca", "roles": {"main": {"harness": "codex"}}}
     monkeypatch.setattr(hosts.shutil, "which", lambda binary: None)
-    selection, _ = select(monkeypatch, tmp_path, ["2", str(tmp_path), "1", "1"],
+    selection, _ = select(monkeypatch, tmp_path, ["1"],
                           available(orca="unrelated-PATH-cli"), bound)
     assert selection is None
     output = capsys.readouterr().out
@@ -418,6 +420,33 @@ def test_first_blocked_check_uses_confirmed_explicit_launcher(monkeypatch, orca_
         seen.append(runtime.binding(project).get('orca_bin'))
         return original(project,binary,*scope)
     monkeypatch.setattr(wizard,'_blocked',blocked)
-    monkeypatch.setattr('builtins.input',lambda _: '2')
+    script_wizard(monkeypatch, lambda _: '2')
     assert wizard.launch(fixture.plan,fixture.args) is None
     assert seen and all(path == fixture.args.orca_bin for path in seen)
+
+
+@pytest.mark.parametrize("host", ["orca", "rex"])
+@pytest.mark.parametrize("pending", [True, False])
+def test_inline_single_confirm_keeps_bound_launcher(monkeypatch, tmp_path, host, pending):
+    monkeypatch.chdir(tmp_path)
+    launcher = tmp_path / "saved launcher"
+    launcher.touch()
+    args = ["start", str(tmp_path), "--session", "original", "--host", host]
+    bound = {"host": host, "session": "original", f"{host}_bin": str(launcher),
+             "ui_language": "en", "roles": {"main": {"harness": "codex"}}}
+    if pending:
+        args += [f"--{host}-bin", str(launcher), "--task", "original task"]
+        bound["pending_start"] = {"arguments": args.copy(), "roles": [{"role": "main", "harness": "codex"}]}
+    monkeypatch.setattr(runtime, "binding", lambda path: bound)
+    monkeypatch.setattr(wizard, "capabilities", lambda: available(herdr="herdr"))
+    prompts = []
+
+    def confirm(prompt, options, default):
+        prompts.append(prompt)
+        return 1
+
+    monkeypatch.setattr(wizard.tui, "pick", confirm)
+    selection = wizard.run()
+    assert prompts == ["How to continue"]
+    assert selection.arguments == args
+    assert selection.resume_existing == (not pending)

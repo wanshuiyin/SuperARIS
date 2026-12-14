@@ -23,7 +23,9 @@ pipx install "git+https://github.com/wanshuiyin/SuperARIS.git"
 superaris
 ```
 
-Choose your language, project, workbench, team and models. Existing Herdr, Orca or Rex installations are reused.
+On macOS and Linux, use ↑/↓ to move and type a name or ID to filter models. On native Windows, enter the menu number. Press Enter to confirm or Ctrl+C to cancel. For an existing Herdr project, choose **Open the original Herdr session** to return without resending tasks. If your terminal cannot display the wizard, use `superaris start .` as shown below.
+
+Run `superaris reset` in the project directory. Confirmation stops the original Herdr session and its processes, then removes `.aris/workbench/launch.json` without a backup. Saved chat history is kept. Orca and Rex only lose the binding.
 
 Already installed? Run `superaris update --check`, then `superaris update`.
 [Older-version bootstrap and receiver refresh →](docs/DEPENDENCIES.md#updates)

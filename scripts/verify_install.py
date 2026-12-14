@@ -63,11 +63,16 @@ def main():
             assert "Project directory" in wizard_output
             sent_cancel = True
         else:
+            import fcntl
             import pty
             import select
+            import struct
+            import termios
             # Use the installed console entry, not an editable/source wrapper.
             child, master = pty.fork()
             if child == 0:
+                fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+                environment["TERM"] = "xterm-256color"
                 os.chdir(home)
                 os.execve(str(installation / "bin/superaris"), ["superaris"], environment)
             output = b""
@@ -79,8 +84,8 @@ def main():
                         output += os.read(master, 65536)
                     except OSError:
                         pass
-                if not sent_language and b"Choose language [1]" in output:
-                    os.write(master, b"2\n")
+                if not sent_language and b"/ Language" in output:
+                    os.write(master, b"\x1b[B\r")
                     sent_language = True
                 if not sent_cancel and b"Project directory" in output:
                     os.write(master, b"q\n")

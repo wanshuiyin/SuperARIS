@@ -12,6 +12,8 @@ import subprocess
 
 import pytest
 
+from tests.support import script_wizard
+
 from tests.support import CLI, make_aris_repo
 from tests.test_aris_workbench import fake_herdr, project  # noqa: F401
 from tests.test_superaris_wizard import Terminal
@@ -126,8 +128,8 @@ def test_historical_team_noarg_reentry_does_not_expand_reset_or_resend(project, 
     saved = copy.deepcopy(original)
     if pending:
         from superaris import cli, wizard
-        replies = iter(["1", str(project), "1", "1"])
-        monkeypatch.setattr("builtins.input", lambda prompt: next(replies))
+        replies = iter(["1", str(project), "1"])
+        script_wizard(monkeypatch, lambda prompt: next(replies))
         monkeypatch.setattr(wizard, "capabilities", lambda: {
             "herdr": "fake", "codex": "fake", "claude": "fake", "agy": "fake", "brew": None,
         })
@@ -163,29 +165,29 @@ def test_actual_wizard_each_combination_asks_three_models_previews_mapping_and_c
         term.expect("项目目录")
         term.line(str(project))
         term.expect("客户端组合")
-        term.line(choice)
+        term.choose(choice)
         for name in ("main", "engineer", "writer"):
-            term.expect("模型选择")
-            term.line("2")
-            term.expect("模型 ID")
+            term.expect("输入筛选")
+            term.choose("2")
+            term.expect("模型 ID：")
             term.line(f"selected-{name}-model")
-        term.expect("[3/4] 分工与工作台")
+        term.expect("分工与工作台")
         term.expect("工作台名称")
-        preview = term.text.rsplit("[3/4] 分工与工作台", 1)[1]
+        preview = term.text.rsplit("分工与工作台", 1)[1]
         compact = {"codex": "Codex", "claude": "CC", "agy": "AGY"}
         for role, label in (("main", "主会话"), ("engineer", "工程"), ("writer", "研究与写作")):
             assert f"{label} / {compact[TEAMS[preset][role]]}" in preview
         term.line()
         term.expect("本次任务")
         term.line()
-        term.expect("[4/4] 启动摘要")
+        term.expect("启动摘要")
         term.expect("请选择")
         for name in ("main", "engineer", "writer"):
             assert f"selected-{name}-model" in term.text
         if choice == "1":
             assert "CC 收到后续结果" not in term.text
             assert "AGY 默认通过通知收件" not in term.text
-        term.line("3")
+        term.choose("3")
         assert term.finish() == 0, term.text
         assert not project.exists()
         assert json.loads(fake_herdr["state"].read_text())["commands"] == []
@@ -276,8 +278,8 @@ def test_relative_parameter_pending_can_resume_through_wizard_from_another_direc
     assert len(partial["pending_start"]["roles"]) == 3
     from superaris import wizard
     monkeypatch.chdir(tmp_path)
-    answers = iter(["1", str(project), "1", "1"])
-    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    answers = iter(["1", str(project), "1"])
+    script_wizard(monkeypatch, lambda prompt: next(answers))
     monkeypatch.setattr(wizard, "capabilities", lambda: {
         "herdr": "fake", "codex": "fake", "claude": "fake", "agy": "fake", "brew": None,
     })

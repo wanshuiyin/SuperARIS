@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import cli, ui, wizard
 from superaris.runtime import _native_args
 from tests.test_windows_runtime import portable_team  # noqa: F401
@@ -17,7 +19,7 @@ MODES = [("6", "gemini-pro-orchestrator"), ("7", "gemini-pro-orchestrator-argon"
 @pytest.mark.parametrize("number,model", MODES)
 def test_new_shortcuts_keep_previous_selection_for_each_role(monkeypatch, role, number, model):
     answers = iter([number, ""])
-    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    script_wizard(monkeypatch, lambda _: next(answers))
     assert wizard.select_model(role, "agy", None) == model
     assert wizard.select_model(role, "agy", model) == model
 

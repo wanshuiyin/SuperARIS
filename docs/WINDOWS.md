@@ -33,7 +33,11 @@ The wheel installs the product; first use of ARIS resources still needs network
 access unless a complete local ARIS checkout is selected. For an offline pipx
 installation, its build/runtime dependencies must also be locally available.
 
-Choose language, project, team and models, review the summary, then confirm.
+In PowerShell, enter a menu number and press Enter. Use `b` to go back or
+`q` to cancel. Choose the language, project, team and models, review the
+summary, then confirm. In a configured project you can open the original
+Herdr session directly. To preview an explicit launch, run `superaris start . --plan`.
+
 Language/project selection, `--help`, `--plan` and cancellation do not install
 Herdr or fetch ARIS. On confirmed startup, missing Herdr can be installed using
 the [official PowerShell installer](https://herdr.dev/tui/docs/install/).

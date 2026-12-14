@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import receiver, state
 from tests.test_aris_workbench import invoke, start
 from tests.test_windows_runtime import portable_team  # noqa: F401
@@ -107,14 +109,15 @@ def test_wizard_offers_resumed_conversation_and_requires_confirmation(tmp_path, 
 
     project = tmp_path.resolve()
     state.write(state.directory(project) / "launch.json", {
-        "project": str(project), "session": "aris",
+        "project": str(project), "session": "aris", "ui_language": "en",
         "roles": {"main": {"harness": "claude", "pane_id": "w1:p1", "native_session_id": "saved-session"}},
     })
     monkeypatch.chdir(project)
     monkeypatch.setattr(ui, "language", "en")
     # Go back once after seeing the instructions, then explicitly confirm.
-    answers = iter(["2", "", "4", "1", "", "4", "2"])
-    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr(wizard, "capabilities", lambda: {"herdr": "fake"})
+    answers = iter(["4", "1", "", "4", "2"])
+    script_wizard(monkeypatch, lambda _: next(answers))
     selection = wizard.run()
     output = capsys.readouterr().out
     assert "Reconnect a resumed Claude lead conversation" in output

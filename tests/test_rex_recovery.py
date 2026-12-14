@@ -104,6 +104,7 @@ def test_wizard_rebuild_uses_same_recovery_as_script(workbench, monkeypatch):
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda: "y")
+    monkeypatch.setattr(wizard.tui, "available", lambda: True)
     monkeypatch.setattr(wizard, "run", lambda: wizard.Selection(start, False, True, "zh"))
     assert cli.main([]) == 0
     assert read(root / "launch.json")["rex_session"] != old["rex_session"]

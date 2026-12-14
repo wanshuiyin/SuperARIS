@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from .client import Herdr, HerdrError, foreground, herdr_error_body, startup_target_diagnostic, verify_owner
 from .context import prepare_context
@@ -88,11 +89,26 @@ def _startup_target(client, operation: str, pane: str, kind: str, language: str,
 
 def _start_herdr_role(client, record, project, native, language):
     pane, kind = record["pane_id"], record["harness"]
+    busy_deadline = time.monotonic() + 10.0
     try:
         with _startup_target(client, "agent start", pane, kind, language):
-            client.json("agent", "start", record["name"], "--kind", kind, "--pane", pane,
-                        "--timeout", "120000", "--", *native, timeout=125)
+            while True:
+                try:
+                    client.json("agent", "start", record["name"], "--kind", kind, "--pane", pane,
+                                "--timeout", "120000", "--", *native, timeout=125)
+                    break
+                except HerdrError as exc:
+                    # Only this explicit pre-launch rejection guarantees no input
+                    # was sent. Never retry timeouts, blocked agents or lost replies.
+                    remaining = busy_deadline - time.monotonic()
+                    if herdr_error_body(exc).get("code") != "agent_pane_busy" or remaining <= 0:
+                        raise
+                    time.sleep(min(0.3, remaining))
     except HerdrError as exc:
+        if herdr_error_body(exc).get("code") == "agent_pane_busy":
+            record["launch_phase"] = "rejected"
+            record["delivery"]["phase"] = "prepared"
+            raise
         if kind == "codex" or herdr_error_body(exc).get("code") != "timeout":
             raise
         # Non-Codex clients receive the initial prompt in argv. A long first turn
@@ -218,9 +234,32 @@ def start(plan: dict, args, *, stop_event=None) -> dict:
             if existing:
                 if host in {"orca", "rex"} and not existing.get("pane_id"):
                     raise HerdrError(f"Original {host.capitalize()} launch outcome is unknown; inspect its saved receipt and workspace before recovering this role")
-                with _startup_target(client, "agent get", existing["pane_id"], existing["harness"], language,
-                                     claude_main=existing if role == "main" and existing["harness"] == "claude" else None):
-                    live = verify_owner(client, existing, project)
+                if (host == "herdr" and existing.get("launch_phase") == "rejected"
+                        and existing.get("delivery", {}).get("phase") == "prepared"):
+                    # No Agent exists yet. Reuse only the explicitly rejected
+                    # target, with Herdr still enforcing its available-shell check.
+                    existing.pop("launch_phase")
+                    if existing["harness"] != "codex":
+                        existing["delivery"]["phase"] = "attempting"
+                    save_binding(project, current)
+                    try:
+                        native = _native_args(existing["harness"], project,
+                                              None if existing["harness"] == "codex" else existing["context"]["prompt"],
+                                              existing.get("requested_model"))
+                        live = _start_herdr_role(client, existing, project, native, language)
+                        if live["delivery"]["phase"] == "attempting":
+                            live["delivery"]["phase"] = "submitted"
+                        current["roles"][role] = live
+                    except HerdrError:
+                        if existing["delivery"]["phase"] == "attempting":
+                            existing["delivery"]["phase"] = "unknown"
+                        raise
+                    finally:
+                        save_binding(project, current)
+                else:
+                    with _startup_target(client, "agent get", existing["pane_id"], existing["harness"], language,
+                                         claude_main=existing if role == "main" and existing["harness"] == "claude" else None):
+                        live = verify_owner(client, existing, project)
                 current["roles"][role] = live
                 if existing.get("delivery", {}).get("phase") in {"attempting", "unknown"}:
                     actions.append({"role": role, "action": "pending_unknown", "delivery": existing["delivery"]})

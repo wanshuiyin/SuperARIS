@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import script_wizard
+
 from superaris import hosts, receiver, rex, ui, wizard
 from superaris.cli import make_plan, parser
 from superaris.context import prepare_context
@@ -103,7 +105,7 @@ def test_new_project_offers_rex_only_when_found(monkeypatch, tmp_path, capsys, a
 
 
 def test_previous_rex_choice_is_the_menu_default(monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    script_wizard(monkeypatch, lambda prompt: "")
     assert wizard.select_workbench(caps(herdr="herdr", orca="orca", rex="/rex"), "rex") == "rex"
 
 
@@ -138,6 +140,6 @@ def test_resume_replays_the_corrected_rex_cli_not_the_stale_pending_one(monkeypa
     stale = ["start", str(tmp_path), "--host", "rex", "--rex-bin", str(old), "--only-role", "main"]
     bound = {"host": "rex", "session": "original", "rex_bin": str(corrected), "roles": {"main": {"harness": "codex"}},
              "pending_start": {"arguments": stale, "roles": [{"role": "main", "harness": "codex", "model": None}]}}
-    selection, _ = select(monkeypatch, tmp_path, ["2", str(tmp_path), "1", "1"], caps(), bound)
+    selection, _ = select(monkeypatch, tmp_path, ["1"], caps(), bound)
     assert selection.arguments == [*stale[:5], os.path.abspath(corrected), *stale[6:]]
     assert bound["pending_start"]["arguments"] == stale  # The record itself is untouched.

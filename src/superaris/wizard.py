@@ -9,7 +9,7 @@ import unicodedata
 
 from .platform import WINDOWS
 from .hosts import harnesses_for_host
-from . import ui
+from . import tui, ui
 from .ui import tr
 
 
@@ -27,6 +27,7 @@ class Selection:
     create_project: bool
     resume_existing: bool = False
     ui_language: str = "zh"
+    open_herdr: bool = False
 
 
 LABELS = {"codex": "Codex", "claude": "Claude Code（CC）", "agy": "Antigravity（AGY）", "pi": "Pi"}
@@ -56,13 +57,10 @@ def ask(prompt: str, default: str = "", *, back: bool = True) -> str:
 
 
 def choose(prompt: str, options: list[str], default: int = 1) -> int:
-    for number, label in enumerate(options, 1):
-        print(f"  {number}. {label}")
-    while True:
-        value = ask(prompt, str(default))
-        if value.isdecimal() and 1 <= int(value) <= len(options):
-            return int(value)
-        print(tr("请输入上面的选项编号；b 返回项目选择，q 取消。"))
+    result = tui.pick(prompt, options, default)
+    if result is None:
+        raise Back
+    return result
 
 
 def capabilities() -> dict[str, str | None]:
@@ -158,7 +156,7 @@ def dependency_summary(available: dict, host: str = "herdr") -> bool:
 
 
 def select_model(role: str, kind: str, previous: str | None) -> str | None:
-    print(tr("\n{role} / {client} — 模型", role=ui.role_label(role), client=tr(LABELS[kind])))
+    title = tr("\n{role} / {client} — 模型", role=ui.role_label(role), client=tr(LABELS[kind]))
     shortcuts = {
         "codex": [("GPT-6.1 Sol", "gpt-6.1-sol")],
         "agy": [("Gemini 4 Argon High", "gemini-4-argon-high"),
@@ -174,7 +172,10 @@ def select_model(role: str, kind: str, previous: str | None) -> str | None:
     options.extend(tr("{title}（可选型号）", title=title) for title, _ in shortcuts)
     default = next((index + 3 for index, (_, model) in enumerate(shortcuts) if model == previous),
                    2 if previous else 1)
-    choice = choose(tr("模型选择"), options, default)
+    terms = ["", "", *(model for _, model in shortcuts)]
+    choice = tui.pick(title.strip(), options, default, search_terms=terms)
+    if choice is None:
+        raise Back
     if choice == 1:
         return None
     if choice >= 3:
@@ -239,32 +240,33 @@ def session_name(project: Path) -> str:
     return f"superaris-{slug[:32]}"
 
 
+def _language_menu():
+    answer = tui.pick("界面语言 / Language", ["简体中文", "English"],
+                      2 if ui.language == "en" else 1, root=True)
+    if answer is None:
+        raise Cancelled
+    ui.set_language("en" if answer == 2 else "zh")
+    tui.summary("Language" if answer == 2 else "界面语言", "English" if answer == 2 else "简体中文")
+
+
 def run(*, default_profile: str = "aris") -> Selection | None:
     """No Herdr requests, model probes or filesystem writes during selection."""
     from .runtime import binding
     from .hosts import selected_host
     try:
-        preferred = binding(Path.cwd().resolve()).get("ui_language", "zh")
+        current = binding(Path.cwd().resolve())
     except (OSError, ValueError):
-        preferred = "zh"
-    default_language = "2" if preferred == "en" else "1"
-    print("\nSuperARIS · 界面语言 / Interface language")
-    print("  1. 简体中文\n  2. English")
-    while True:
-        value = input(f"请选择语言 / Choose language [{default_language}]: ").strip().lower() or default_language
-        if value in {"q", "quit", "退出", "取消"}:
-            ui.set_language("en" if preferred == "en" else "zh")
-            raise Cancelled
-        if value in {"1", "zh", "简体中文", "2", "en", "english"}:
-            ui.set_language("zh" if value in {"1", "zh", "简体中文"} else "en")
-            break
-        print("请输入 1 或 2，q 取消。 / Enter 1 or 2; q cancels.")
-    print(tr("\nSuperARIS · 中文启动向导"))
-    print(tr("逐步选择项目、客户端和模型，再预览启动。b 返回项目选择，q 随时取消。"))
-    print(tr("当前位置：{path}", path=Path.cwd()))
+        current = {}
+    preferred = current.get("ui_language")
+    print(tui.style("1;36", "┌ SuperARIS"))
+    if current:
+        ui.set_language("en" if preferred == "en" else "zh")
+    else:
+        _language_menu()
     selected_path = default_project()
     if selected_path != Path.cwd().resolve():
         print(tr("当前位置是 Home 或文件系统根；建议使用独立项目目录，避免把整个目录作为写域。"))
+    direct = bool(current) and selected_path == Path.cwd().resolve()
     combo = 1
     custom_roles = {}
     models = {}
@@ -274,8 +276,11 @@ def run(*, default_profile: str = "aris") -> Selection | None:
     host_choices = {}
     while True:
         try:
-            print(tr("\n[1/4] 选择项目"))
-            raw = ask(tr("项目目录（可输入新目录，含空格无需引号）"), str(selected_path), back=False)
+            if direct:
+                raw = str(selected_path)
+                direct = False
+            else:
+                raw = ask(tui.style("36", "◆ ") + tr("项目目录"), str(selected_path), back=False)
             if raw in {"b", "返回"}:
                 continue
             if len(raw) > 1 and raw[0] == raw[-1] and raw[0] in "\"'":
@@ -299,20 +304,31 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 if not old.get("session") or (not old.get("roles", {}).get("main") and not pending):
                     print(tr("已有工作台记录不完整；请核对原项目记录，不会另建 owner。"))
                     continue
-                print(tr("\n发现已有工作台：{name}（保留原负责人、模型、任务和布局）", name=project.name))
+                tui.summary(tr("项目目录"), str(project))
+                tui.summary(tr("已有工作台"), HOST_LABELS[host])
                 if pending:
                     print(tr("上次启动尚未完成，将继续原先选择的角色；已启动角色不重复派工。"))
                     records = {item["role"]: item for item in pending["roles"]}
                 else:
                     records = old["roles"]
                 for role, record in records.items():
-                    model = record.get("model") if pending else tr("原模型保持")
-                    print(f"  {ui.role_label(role)} / {tr(LABELS.get(record['harness'], record['harness']))} / {model or tr('沿用已有设置')}")
-                options = [tr("继续原工作台"), tr("更换项目"), tr("取消")]
+                    client = tr(LABELS.get(record["harness"], record["harness"]))
+                    model = record.get("model") if pending else None
+                    print(f"│ {tui.style('36', client)} · {ui.role_label(role)}" + (f" · {model}" if model else ""))
+                direct_herdr = host == "herdr" and not pending
+                options = [tr("打开原 Herdr 会话") if direct_herdr else tr("启动（继续原工作台）"),
+                           tr("更换项目"), tr("取消")]
                 main = old.get("roles", {}).get("main", {})
                 if host == "herdr" and main.get("harness") == "claude" and main.get("pane_id"):
                     options.append(tr("接回已恢复的 Claude 主控会话"))
+                if not available.get(host) and not dependency_summary(available, host):
+                    return None
+                options.append("界面语言 / Language")
                 action = choose(tr("如何继续"), options)
+                if action == len(options):
+                    _language_menu()
+                    direct = True
+                    continue
                 if action == 4:
                     from .herdr_recovery import resume_instructions
                     print(resume_instructions(main, ui.language))
@@ -323,15 +339,6 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 if action == 2:
                     continue
                 if action == 3:
-                    return None
-                print(tr("\n[4/4] 恢复摘要"))
-                print(tr("项目：{project}\n操作：继续原负责人和未完事项；保留任务、模型与现有窗口。", project=project))
-                print(tr("宿主：{host}", host=HOST_LABELS[host]))
-                ready = dependency_summary(available, host)
-                action = choose(tr("请选择"), [tr("启动（继续原工作台）"), tr("返回修改"), tr("取消")])
-                if action == 2:
-                    continue
-                if action == 3 or not ready:
                     return None
                 if pending:
                     arguments = pending["arguments"]
@@ -344,7 +351,7 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 arguments = ["start", str(project), "--session", old["session"]]
                 if host != "herdr":
                     arguments += ["--host", host]
-                return Selection(arguments, False, True, ui.language)
+                return Selection(arguments, False, True, ui.language, open_herdr=direct_herdr)
 
             host = select_workbench(available, host_choices.get(project))
             host_choices[project] = host
@@ -374,7 +381,7 @@ def run(*, default_profile: str = "aris") -> Selection | None:
             else:
                 resolve_profile(project, profile)
 
-            print(tr("\n[2/4] 客户端组合与模型"))
+            print(tui.style("1;36", "◆ " + tr("客户端组合与模型")))
             show_capabilities(available, host)
             options = []
             usable = []
@@ -404,7 +411,7 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                 value = select_model(role, kind, models.get((role, kind)))
                 models[(role, kind)] = value
                 chosen[role] = value
-            print(tr("\n[3/4] 分工与工作台"))
+            print(tui.style("1;36", "◆ " + tr("分工与工作台")))
             layout(roles, profile)
             name = ask(tr("工作台名称"), name)
             if task:
@@ -416,7 +423,7 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                     task = ask(tr("新的任务（留空则进入后再给任务）"))
             else:
                 task = ask(tr("本次任务（留空则进入后再给任务）"))
-            print(tr("\n[4/4] 启动摘要"))
+            print(tui.style("1;36", "◆ " + tr("启动摘要")))
             print(tr("项目：{project}{created}", project=project, created=tr("（启动时创建）") if not project.exists() else ""))
             brand = "MathRSI" if profile == "mathrsi" else "SuperARIS"
             print(tr("工作台：{brand} · {name}", brand=brand, name=name))

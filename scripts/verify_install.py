@@ -116,8 +116,9 @@ def main():
         for name in ("project-agent", "research-refine-pipeline", "research-refine", "experiment-plan"):
             assert Path(prepared["skill_index"][name]).is_file()
         child_skill = Path(prepared["skill_index"]["research-refine"])
-        assert "../../shared-references/output-versioning.md" in child_skill.read_text(encoding="utf-8")
-        assert (child_skill.parent / "../../shared-references/output-versioning.md").resolve().is_file()
+        reference = "../shared-references/output-versioning.md"
+        assert f"({reference})" in child_skill.read_text(encoding="utf-8")
+        assert (child_skill.parent / reference).resolve().is_file()
         aris = Path(run("-c", "from superaris.dependencies import resolve_aris_repo; print(resolve_aris_repo())").strip())
         assert aris.is_relative_to(root / "cache")
         routed = json.loads(run(str(aris / "tools/reviewer_route.py"), "--project", str(project), "--host", "codex"))

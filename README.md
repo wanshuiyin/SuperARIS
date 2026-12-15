@@ -46,6 +46,8 @@ For Orca, install and open the [official app](https://www.onorca.dev/) first; if
 
 ## 2. 📢 News
 
+- **2026-12-15** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) 📋 **Pick up your research where you left off.** Run `superaris brief` to see reports from the last 24 hours and unresolved decisions from any day. Filter the board by stage and jump from a report to its task. Use `superaris doctor` for read-only recovery checks. The wizard now offers Gemini 4 Neon High, XHigh and Orchestrator (Neon). [Guide](docs/BOARD.md)
+
 - **2026-12-14** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) ⌨️ **A faster startup wizard.** On macOS and Linux, navigate with ↑/↓ and filter models by name or ID. Windows keeps its numbered menus. Reopen a Herdr session without resending tasks. After confirmation, `superaris reset` removes the project binding and stops the associated Herdr session. Thanks to [@harrytea](https://github.com/harrytea) for the new wizard, NAS file locking fixes and retries when a Herdr pane is busy ([#21](https://github.com/wanshuiyin/SuperARIS/pull/21)).
 
 - **2026-11-25** — ![NEW](https://img.shields.io/badge/NEW-red?style=flat-square) Use Rex as a workbench on macOS with `superaris start . --host rex`. The team runs in native Rex terminal blocks and resumes in the same project. [Setup guide](docs/REX.md) · [#12](https://github.com/wanshuiyin/SuperARIS/pull/12)

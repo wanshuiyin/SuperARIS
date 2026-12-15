@@ -19,9 +19,12 @@ SuperARIS bundles its Claude Code/Codex project-agent resources. ARIS supplies
 research skills, shared references, catalogs and canonical helpers. The default
 public source is [Auto-claude-code-research-in-sleep](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep)
 at MIT-licensed commit
-[`8f493923f28c3f991dcca1287db97aa780d0969b`](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/tree/8f493923f28c3f991dcca1287db97aa780d0969b).
-This pin includes the SSH synchronization and environment-reuse fixes merged in
-[ARIS #497](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/pull/497).
+[`6627185bf525c0eddb07a4690c76482c1d3d6033`](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/tree/6627185bf525c0eddb07a4690c76482c1d3d6033).
+This is the public `main` merge commit verified on 2026-12-15, including the
+opt-in WebRouter search and document-reading skill merged in
+[ARIS #530](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/pull/530).
+The source remains fixed at this commit; new optional services are not enabled
+by fetching it.
 
 When confirmed startup or context preparation needs that source, the product
 lazily downloads it to `$XDG_CACHE_HOME/superaris/aris/<commit>` or

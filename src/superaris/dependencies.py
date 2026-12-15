@@ -12,7 +12,7 @@ from urllib.request import urlopen
 from .platform import FileLock
 
 
-ARIS_COMMIT = "8f493923f28c3f991dcca1287db97aa780d0969b"
+ARIS_COMMIT = "6627185bf525c0eddb07a4690c76482c1d3d6033"
 ARIS_URL = f"https://codeload.github.com/wanshuiyin/Auto-claude-code-research-in-sleep/tar.gz/{ARIS_COMMIT}"
 
 

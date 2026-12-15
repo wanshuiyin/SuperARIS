@@ -12,7 +12,8 @@ from tests.test_aris_workbench import start
 
 
 MODES = [("6", "gemini-pro-orchestrator"), ("7", "gemini-pro-orchestrator-argon"),
-         ("8", "gemini-4-hydrogen-xhigh")]
+         ("8", "gemini-4-hydrogen-xhigh"), ("9", "gemini-4-neon-high"),
+         ("10", "gemini-4-neon-xhigh"), ("11", "gemini-pro-orchestrator-neon")]
 
 
 @pytest.mark.parametrize("role", ["main", "engineer", "writer"])

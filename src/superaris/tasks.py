@@ -48,11 +48,13 @@ def register(project: Path, args) -> dict:
                  "wait_for": args.wait_for, "query": args.query, "next_authorized": args.next,
                  "paths": {name: fingerprint(Path(name)) for name in paths},
                  "reports_seen": [], "active": True}
+        if getattr(args, "stage", None):
+            value["stage"] = args.stage
         write(path, value)
         return value
 
 
-def report(project: Path, identifier: str, outcome: str, message: str) -> dict:
+def report(project: Path, identifier: str, outcome: str, message: str, *, question: str | None = None) -> dict:
     """An owner's report is a signal. Original gates must still be checked."""
     with launch_lock(project):
         handle = read(handle_path(project, identifier))
@@ -63,6 +65,8 @@ def report(project: Path, identifier: str, outcome: str, message: str) -> dict:
         number = max((int(p.stem) for p in folder.glob("*.json") if p.stem.isdecimal()), default=0) + 1
         value = {"id": identifier, "outcome": outcome, "message": message,
                  "time": datetime.now(timezone.utc).isoformat(), "acceptance": "not_evaluated"}
+        if question:
+            value["question"] = question
         destination = folder / f"{number:04d}.json"
         write(destination, value)
         return {**value, "report": str(destination)}

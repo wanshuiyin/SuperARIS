@@ -16,16 +16,17 @@ class LockBusy(BlockingIOError):
 
 class FileLock:
     """An OS-owned lock released on close/process exit; never a PID-file lock."""
-    def __init__(self, path: Path, blocking: bool = True):
+    def __init__(self, path: Path, blocking: bool = True, *, observe: bool = False):
+        self.observe = observe
         self.path, self.blocking, self.stream = Path(path), blocking, None
 
     def acquire(self):
-        self.stream = self.path.open("a+b")
+        self.stream = self.path.open("rb" if self.observe else "a+b")
         if WINDOWS:
             import msvcrt
             # Windows byte-range locks need one byte. All callers lock byte 0.
             self.stream.seek(0, os.SEEK_END)
-            if not self.stream.tell():
+            if not self.observe and not self.stream.tell():
                 self.stream.write(b"\0")
                 self.stream.flush()
             while True:

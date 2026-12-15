@@ -15,7 +15,7 @@ import webbrowser
 from .state import directory
 
 
-def collect(project: Path) -> dict:
+def collect(project: Path, *, hours: float = 24) -> dict:
     project = project.expanduser().resolve()
     if not project.is_dir():
         raise ValueError("Selected project directory does not exist")
@@ -81,20 +81,40 @@ def collect(project: Path) -> dict:
         for report_path in records(root / "reports" / identifier):
             report = read_object(report_path)
             if report:
-                reports.append({"outcome": report.get("outcome"), "message": report.get("message"),
+                reports.append({"question": report.get("question"), "outcome": report.get("outcome"), "message": report.get("message"),
                                 "time": report.get("time"), "acceptance": report.get("acceptance", "not_evaluated"),
                                 "path": str(report_path.relative_to(project))})
         delivery = handle.get("last_delivery", {})
         if isinstance(delivered.get(identifier), dict):
             delivery = delivered[identifier]
-        tasks.append({"id": identifier, "owner_role": handle.get("owner_role", "main"),
+        tasks.append({"id": identifier, "stage": handle.get("stage"), "owner_role": handle.get("owner_role", "main"),
                       "worker_role": handle.get("worker_role"), "active": bool(handle.get("active")),
                       "wait_for": handle.get("wait_for"), "query": handle.get("query"),
                       "next_authorized": handle.get("next_authorized"), "record": handle.get("record"),
                       "deliverables": handle.get("deliverables", []), "receipt": handle.get("receipt"),
                       "acceptance": "consult_original_record", "delivery": delivery.get("delivery"),
-                      "pending_unknown": identifier in attempts, "reports": reports})
-    return {"schema_version": 1,
+                      "pending_unknown": identifier in attempts or delivery.get("delivery") == "unknown", "reports": reports})
+    from .brief import run_view, summarize
+    runs = []
+    for path in records(project / ".aris" / "runs"):
+        state = read_object(path)
+        run = run_view(state, str(path.relative_to(project)))
+        if run:
+            runs.append(run)
+        elif state:
+            warnings.append(f"{path.name}: invalid ARIS phase record")
+    runs.sort(key=lambda run: str(run["updated"] or ""), reverse=True)
+    memory = []
+    for name in ("NEXT_SESSION.md", "HANDOFF.md", "RESEARCH_BRIEF.md", "research-wiki/query_pack.md"):
+        path = project / name
+        try:
+            if path.resolve().is_relative_to(project) and path.is_file():
+                memory.append({"path": name, "modified_at": datetime.fromtimestamp(
+                    path.stat().st_mtime, timezone.utc).isoformat()})
+        except (OSError, RuntimeError):
+            warnings.append(f"{name}: metadata unavailable")
+    memory.sort(key=lambda item: item["modified_at"], reverse=True)
+    data = {"schema_version": 1, "runs": runs, "memory": memory,
             "project": {"name": project.name, "path": str(project), "host": bound.get("host", "herdr"),
                         "ui_language": bound.get("ui_language", "zh")},
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -104,6 +124,8 @@ def collect(project: Path) -> dict:
                          "reason": receiver.get("outcome", {}).get("reason"),
                          "error": receiver.get("outcome", {}).get("error")},
             "sources": sources, "warnings": warnings}
+    data["brief"] = summarize(data, hours)
+    return data
 
 
 def render(data: dict, language: str | None = None) -> str:
@@ -121,8 +143,12 @@ def render(data: dict, language: str | None = None) -> str:
         state = ("waiting" if task["active"] else "wait closed") if en else ("等待中" if task["active"] else "等待已结束")
         lines += [f"\n[{task['id']}] {task['worker_role'] or 'external'} → {task['owner_role']} · {state}",
                   f"{'Waiting for' if en else '所等结果'}: {task['wait_for']}"]
+        if task.get("stage"):
+            lines.append(("Stage: " if en else "阶段：") + str(task["stage"]))
         if task["reports"]:
             report = task["reports"][-1]
+            if task["active"] and report.get("question"):
+                lines.append(("Decision: " if en else "待决定：") + report["question"])
             lines.append(f"{report['time']} · {report['outcome']}: {report['message']}")
         if task["pending_unknown"]:
             lines.append("Delivery needs inspection" if en else "投递待核实")
@@ -169,6 +195,8 @@ def terminal_overview(data: dict, language: str | None = None) -> str:
             report = task["reports"][-1]
             lines.append(short(f"{report['outcome']} · {report['message']}"))
             lines.append(short(str(report["time"])))
+            if report.get("question"):
+                lines.append(short(("Decision: " if en else "待决定：") + report["question"]))
         if task["pending_unknown"]:
             lines.append("! Inspect unknown delivery" if en else "! 投递待核实")
         lines.append(short(("Next: " if en else "下一步：") + str(task["next_authorized"] or "—")))

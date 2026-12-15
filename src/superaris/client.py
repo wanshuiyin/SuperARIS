@@ -24,6 +24,10 @@ class OwnerVerificationError(HerdrError):
         self.owner_state = owner_state
 
 
+class OwnerProcessChanged(OwnerVerificationError):
+    """The pane still matches but the foreground PID has changed."""
+
+
 class Herdr:
     def __init__(self, session: str, binary: str = "herdr"):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", session):
@@ -298,7 +302,7 @@ def verify_owner(client: Herdr, role: dict, project: Path, *,
     if role.get("native_session_id") and native and role["native_session_id"] != native:
         raise OwnerVerificationError("Native session changed; inspect ownership before rebinding", "changed")
     if not resumed_claude and role.get("pid") and role["pid"] != live["pid"]:
-        raise OwnerVerificationError("Foreground process changed; inspect ownership before rebinding", "changed")
+        raise OwnerProcessChanged("Foreground process changed; inspect ownership before rebinding", "changed")
     return {**role, **live, "native_session_id": native or role.get("native_session_id"),
             "status": agent.get("agent_status", "unknown"), "name": agent.get("name", role.get("name"))}
 

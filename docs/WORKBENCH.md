@@ -15,6 +15,9 @@ roles and tasks. Existing labels/layout stay intact. Startup continues while
 Herdr is attached after you handle actual native login/trust prompts. It never
 answers them for you or blindly resends an unknown initial task.
 
+For a read-only check, run `superaris doctor PROJECT` ([diagnostics](BOARD.md#diagnostics)).
+It does not install a host, submit input or change a binding.
+
 If startup reports `agent_not_found` or `agent_pane_not_found`, SuperARIS shows
 the failing Herdr command, the recorded session and pane, and what it could
 observe there. Run the printed `pane get` and `pane process-info` commands in the
@@ -28,7 +31,9 @@ See the [recovery steps](WINDOWS.md#main-pane-returns-to-powershell--主控退�
 The AGY model menu offers Gemini 4 Argon High (`gemini-4-argon-high`), Carbon
 High (`gemini-4-carbon-high`) and Hydrogen High (`gemini-4-hydrogen-high`), plus
 Orchestrator (Carbon) (`gemini-pro-orchestrator`), Orchestrator (Argon)
-(`gemini-pro-orchestrator-argon`) and Hydrogen XHigh (`gemini-4-hydrogen-xhigh`)
+(`gemini-pro-orchestrator-argon`), Hydrogen XHigh (`gemini-4-hydrogen-xhigh`),
+Neon High / XHigh (`gemini-4-neon-high` / `gemini-4-neon-xhigh`) and
+Orchestrator (Neon) (`gemini-pro-orchestrator-neon`)
 for any role, including main. Orchestrator coordinates planning and execution
 within one native session, not an extra team role or a fixed single-model identity;
 SuperARIS does not add an effort argument. Native CLI settings remain the default;

@@ -1031,6 +1031,35 @@
         scroll-behavior: auto !important;
       }
     }
+    .memory-entries { margin-top: 12px; padding: 14px; font-size: 14px; }
+    .memory-entries > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+      align-items:center; margin-top: 8px; font-size: 12px; color: var(--ink-muted); }
+    .digest { margin: 0 0 16px; overflow-wrap: anywhere; padding: 18px 20px; }
+    .digest-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: 24px; }
+    .digest-title, .digest-feed strong { font-size: 12px; color: var(--ink-muted); letter-spacing: .06em; }
+    .digest-title { color: var(--reply-ink); }
+    .digest h2 { font-size: clamp(19px, 2vw, 24px); margin: 5px 0; line-height: 1.35; }
+    .digest p { margin: 6px 0; font-size: 15px; line-height: 1.5; color: var(--ink-secondary); }
+    .digest-line, .digest-next { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .digest p.digest-next { font-weight: 600; color: var(--reply-ink); }
+    .digest-feed { border-left: 1px solid var(--border-hairline); padding-left: 20px; }
+    .digest-event:hover { text-decoration: underline; }
+    .digest-event { width: 100%; cursor: pointer; text-align:left; background: none; color: inherit; font:inherit; padding:0; border:none; align-items:center; display: flex; gap: 10px; margin-top: 8px; font-size: 14px; }
+    .digest-event span:first-child { flex: none; color: var(--ink-muted); font-size: 12px; }
+    .digest-event span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .run-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px;
+      border-top: 1px solid var(--border-hairline); padding-top: 12px; font-size: 13px; }
+    .run-row .pill, .stage-filter button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .digest summary { cursor: pointer; margin-top: 10px; font-size: 13px; }
+    .stage-filter { margin-bottom: 14px; }
+    .stage-filter button { padding: 5px 12px; font-size: 13px; border-radius: 20px; }
+    .stage-filter button.active { background: var(--reply-ink); color: white; }
+    @media (max-width: 740px) {
+      .digest { padding: 14px; }
+      .digest-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+      .digest-feed { padding: 0; border: none; }
+      .digest-event { font-size: 13px; gap: 6px; }
+    }
   </style>
 </head>
 <body>
@@ -1038,6 +1067,7 @@
     <header class="topbar" id="topbar"></header>
     <div id="banners"></div>
     <nav class="mobile-role-strip" id="mobile-roles" aria-label="Team roles shortcut"></nav>
+    <section id="brief"></section>
     <main class="workspace-grid" id="workspace"></main>
   </div>
 
@@ -1057,11 +1087,11 @@
           autoSyncNote: "每 2 秒自动同步",
           generatedAt: "记录刷新",
           receiverLabel: "收件器记录",
-          recRunning: "记录：运行",
-          recStopped: "记录：停止",
-          recStarting: "记录：启动中",
-          recDisabled: "记录：已停用",
-          recUnknown: "记录：未记录",
+          recRunning: "收件器记录：运行",
+          recStopped: "收件器记录：停止",
+          recStarting: "收件器记录：启动中",
+          recDisabled: "收件器记录：已停用",
+          recUnknown: "收件器：未记录",
           connLostTitle: "连接异常 · 当前保留上次已获取的项目记录（非实时同步）",
           connInitFail: "暂无法读取 /api/board 项目记录接口",
           retryNow: "立即重试",
@@ -1158,11 +1188,11 @@
           autoSyncNote: "Auto-sync 2s",
           generatedAt: "Updated",
           receiverLabel: "Receiver",
-          recRunning: "Recorded: running",
-          recStopped: "Recorded: stopped",
-          recStarting: "Recorded: starting",
-          recDisabled: "Recorded: disabled",
-          recUnknown: "Recorded: n/a",
+          recRunning: "Receiver record: running",
+          recStopped: "Receiver record: stopped",
+          recStarting: "Receiver record: starting",
+          recDisabled: "Receiver record: disabled",
+          recUnknown: "Receiver: unrecorded",
           connLostTitle: "Connection issue · Showing last fetched project records (not live)",
           connInitFail: "Unable to reach /api/board right now",
           retryNow: "Retry now",
@@ -1274,6 +1304,8 @@
         connError: null,
         lastOkAt: null,
         filter: "all",
+        stage: null,
+        runsOpen: false,
         rootPathExpanded: false,
         expandedTasks: new Set(),
         expandedTaskMeta: new Set(),
@@ -1440,7 +1472,7 @@
         var base = st === "running" ? t("recRunning")
           : st === "stopped" ? t("recStopped")
           : st === "starting" ? t("recStarting")
-          : rec.recorded_status ? String(rec.recorded_status) : t("recUnknown");
+          : st && st !== "unknown" ? String(rec.recorded_status) : t("recUnknown");
         var cls = st === "stopped" && rec.reason && rec.reason !== "explicit_stop" ? "pill-warn" : "pill-neutral";
         var parts = [];
         if (rec.reason) parts.push(String(rec.reason));
@@ -1889,6 +1921,7 @@
         );
 
         var pills = el("div", { className: "task-pills" },
+          tk.stage ? el("span", {className:"pill pill-neutral"}, tk.stage) : null,
           el("span", { className: "pill " + (active ? "pill-wait" : "pill-neutral") }, active ? t("activeWait") : t("closedWait")),
           deliv.unknown ? el("span", { className: "pill pill-warn" }, deliv.text) : null
         );
@@ -2034,8 +2067,10 @@
           }
         }, (metaOpen ? "▾ " : "▸ ") + (metaOpen ? t("hideDetails") : t("taskDetails"))) : null;
 
-        return el("article", { className: classes.join(" ") },
+        return el("article", { id:"task-" + id, tabindex:"-1", className: classes.join(" ") },
           el("div", { className: "task-top" }, relation, pills),
+          active && latest && latest.question ? el("p", {className:"wait-objective"},
+            (state.lang === "zh" ? "待决定 · " : "Decision · ") + latest.question) : null,
           waitLine,
           reportSection,
           el("div", { className: "task-action-row" },
@@ -2132,6 +2167,76 @@
       }
 
       /* Render Main Two-Column Workspace */
+      function renderBrief(data) {
+        const box = document.getElementById("brief");
+        const b = data.brief, en = state.lang === "en";
+        const stages = Array.from(new Set(data.tasks.map(task => task.stage).filter(Boolean)));
+        if (!stages.includes(state.stage)) state.stage = null;
+        const runs = data.runs;
+        if (!b.actions.length && !b.recent.length && !runs.length && !stages.length && !b.inspect_roles.length) {
+          box.replaceChildren();
+          return;
+        }
+        const labels = en
+          ? {unknown:"Check delivery", question:"Decision needed", blocked:"Blocked", check:"Verify the result", waiting:"Waiting for a result"}
+          : {unknown:"投递待核实", question:"需要决定", blocked:"遇到阻塞", check:"核验结果", waiting:"等待交付"};
+        const status = en ? {done:"Awaiting review", provisional:"Provisional"} :
+          {running:"进行中", accepted:"已验收", provisional:"临时评审", skipped:"已跳过", failed:"失败", pending:"待开始", done:"待验收"};
+        const item = b.actions[0];
+        const recent = b.recent[0];
+        function showTask(id) {
+          state.stage = null;
+          state.filter = "all";
+          renderWorkspace();
+          const card = document.getElementById("task-" + id);
+          if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
+        }
+        const focus = b.inspect_roles.length
+          ? el("h2", {}, labels.unknown + " · " + b.inspect_roles.join(", "))
+          : item ? el("div", {},
+              el("h2", {}, labels[item.kind] + " · " + (item.stage || roleDisplayName(item.owner))),
+              el("p", {className:"digest-line"}, item.message),
+              item.next ? el("p", {className:"digest-next"}, (en ? "After verification · " : "核验后 · ") + item.next) : null,
+              el("button", {type:"button", className:"inline-link-btn", onClick:() => showTask(item.id)}, (en ? "View task  " : "查看任务  ") + "#" + item.id + "  ↓"))
+          : el("h2", {}, en ? "No open handoffs" : "暂无待跟进交付");
+        const feed = el("div", {className:"digest-feed"},
+          el("strong", {}, (en ? "Last 24 hours · " + b.recent.length + " reports" : "近 24 小时 · " + b.recent.length + " 条报告")
+            + (b.recent.length > 3 ? (en ? " · Latest 3" : " · 最新 3 条") : "")),
+          b.recent.slice(0, 3).map(function (event) {
+            const outcome = outcomeInfo(event.outcome);
+            return el("button", {type:"button", className:"digest-event", onClick:() => showTask(event.id)},
+              el("span", {className:"tabular"}, formatTime(event.time, data.generated_at).slice(0,-3)),
+              el("span", {className:"pill " + outcome.cls},
+                event.outcome === "completed" ? (en ? "Reported" : "已交付") : outcome.text),
+              el("span", {title:event.message}, "#" + event.id + " · " + event.message));
+          }),
+          !recent ? el("p", {}, en ? "No new dated reports" : "没有新报告") : null);
+        function runRow(run) {
+          return el("div", {className:"run-row"},
+            el("strong", {title:run.path}, run.id),
+            run.phases.map(function (p) {
+              const cls = {accepted:"reply", failed:"block", done:"check", provisional:"warn"}[p.status] || "neutral";
+              return el("span", {className:"pill pill-" + cls}, p.phase + " · " + (status[p.status] || p.status));
+            }),
+            run.blocked_gates.map(g => el("span", {className:"pill pill-block"}, labels.blocked + " · " + g)));
+        }
+        const more = runs.length > 1 ? el("details", {open:state.runsOpen},
+          el("summary", {}, (en ? "Other runs · " : "其他流程 · ") + (runs.length-1)), runs.slice(1).map(runRow)) : null;
+        if (more) more.ontoggle = function () { if (more.isConnected) state.runsOpen = more.open; };
+        box.replaceChildren(el("div", {className:"card digest"},
+          el("div", {className:"digest-grid"},
+            el("div", {}, el("strong", {className:"digest-title"}, en ? "RESEARCH BRIEF" : "科研简报"), focus),
+            feed),
+          runs.length ? runRow(runs[0]) : null, more),
+          stages.length ? el("div", {className:"filter-bar stage-filter"},
+            [null, ...stages].map(function (stage) {
+              return el("button", {type:"button", className:"filter-btn" + (state.stage === stage ? " active" : ""),
+                "aria-pressed":String(state.stage === stage),
+                onClick:function () { state.stage = stage; renderWorkspace(); }},
+                stage || (en ? "All stages" : "全部阶段"));
+            })) : el("span", {}));
+      }
+
       function renderWorkspace() {
         var main = document.getElementById("workspace");
 
@@ -2164,8 +2269,10 @@
           if (r && r.id) roleMap[String(r.id)] = r;
         });
 
+        renderBrief(data);
         /* Left Column: Tasks */
-        var filtered = tasks.filter(function (tk) {
+        var scoped = tasks.filter(tk => !state.stage || tk.stage === state.stage);
+        var filtered = scoped.filter(function (tk) {
           if (state.filter === "active") return Boolean(tk && tk.active);
           if (state.filter === "attention") return taskNeedsAttention(tk);
           return true;
@@ -2176,9 +2283,9 @@
 
         var filterControls = tasks.length > 1 ? el("div", { className: "filter-bar", role: "group" },
           [
-            { id: "all", label: t("filterAll") + " (" + tasks.length + ")" },
-            { id: "active", label: t("filterActive") + " (" + tasks.filter(function (x) { return x && x.active; }).length + ")" },
-            { id: "attention", label: t("filterAttention") + " (" + tasks.filter(taskNeedsAttention).length + ")" }
+            { id: "all", label: t("filterAll") + " (" + scoped.length + ")" },
+            { id: "active", label: t("filterActive") + " (" + scoped.filter(function (x) { return x && x.active; }).length + ")" },
+            { id: "attention", label: t("filterAttention") + " (" + scoped.filter(taskNeedsAttention).length + ")" }
           ].map(function (f) {
             return el("button", {
               type: "button",
@@ -2192,7 +2299,7 @@
         ) : null;
 
         var taskNodes = [];
-        if (!tasks.length) {
+        if (!scoped.length) {
           taskNodes.push(el("div", { className: "card empty-box" }, t("noTasks")));
         } else if (!filtered.length) {
           taskNodes.push(el("div", { className: "card empty-box" }, t("noFilteredTasks")));
@@ -2214,7 +2321,7 @@
           el("div", { className: "section-head" },
             el("h2", { className: "section-title", id: "tasks-heading" },
               t("tasksTitle"),
-              el("span", { className: "count-pill" }, tasks.length)
+              el("span", { className: "count-pill" }, scoped.length)
             ),
             filterControls
           ),
@@ -2274,6 +2381,11 @@
             )
           ),
           el("div", { className: "stack" }, roleNodes),
+          data.memory.length ? el("div", {className:"card memory-entries"},
+            el("strong", {}, state.lang === "zh" ? "项目交接文件" : "Handoff files"),
+            data.memory.map(entry => el("div", {},
+              makeCopyChip(entry.path, entry.path),
+              el("span", {title:entry.modified_at}, formatTime(entry.modified_at, refIso))))) : null,
           sourcesCard,
           el("p", { className: "global-note" }, t("footnote"))
         );

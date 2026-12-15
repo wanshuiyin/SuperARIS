@@ -17,6 +17,21 @@ transport/ownership facts it lacks: handle, checkout/branch, exclusive write
 scope, current assignment, delivery/query path and next action. Git and native
 session IDs are useful when present, not prerequisites for a project.
 
+## Start with changes since the last session
+
+On a substantive project return, use `superaris brief PROJECT` to find new
+reports and older unresolved work. Check the cited evidence, actual ARIS
+phase and blocked gates. Tell the user what changed, what remains uncertain
+and which decision, if any, needs them. Do not repeat an unchanged briefing
+on every event. Use `--usage` only when requested for a local usage review.
+
+Match each next step to the current bottleneck. Keep revisions with the
+original teammate. If data is missing, let engineering collect it while the
+researcher tests assumptions independently. Once the evidence is accepted,
+shift writing to the researcher and use a fresh reviewer where required.
+Delegate only within the existing budget and scope. A report question
+requests a decision and never grants permission.
+
 ## Allocate substantive work
 
 One owner retains intent, authorization, integration and final acceptance. That

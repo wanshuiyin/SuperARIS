@@ -422,8 +422,7 @@ def prepare_context(
     provenance = []
     shared_groups = {shared: copied}
     shutil.copytree(shared, copied / "shared-references")
-    # Canonical Codex research-refine also references ../../shared-references
-    # from its skill directory. Preserve that actual source-relative depth.
+    # Older explicit ARIS checkouts can still use ../../shared-references.
     shutil.copytree(parent_shared, run / "shared-references")
     for skill, source, chosen, source_shared in sources:
         if source_shared not in shared_groups:

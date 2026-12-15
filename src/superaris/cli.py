@@ -128,6 +128,16 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     update = sub.add_parser("update", help="update this installation from official SuperARIS main")
     update.add_argument("--check", action="store_true", help="check installed/latest Git revision without installing")
+    doctor = sub.add_parser("doctor", help="diagnose this workbench without changing it")
+    brief = sub.add_parser("brief", help="summarize recent reports and unresolved work")
+    for view in (doctor, brief):
+        view.add_argument("project", type=Path, nargs="?", default=Path("."))
+        view.add_argument("--lang", choices=("zh", "en"))
+        view.add_argument("--json", action="store_true")
+    doctor.add_argument("--offline", action="store_true", help="read saved records only")
+    doctor.add_argument("--herdr-bin", default="herdr")
+    brief.add_argument("--hours", type=float, default=24, help="report window (default: 24 hours)")
+    brief.add_argument("--usage", action="store_true", help="also read local usage logs by role")
     board = sub.add_parser("board", help="read-only collaboration progress from project records")
     board.add_argument("project", type=Path)
     display = board.add_mutually_exclusive_group()
@@ -208,12 +218,14 @@ def parser(prog: str = "superaris") -> argparse.ArgumentParser:
             item.add_argument("--record", help="existing original task record, never parsed as a database")
             item.add_argument("--deliverable", action="append", default=[])
             item.add_argument("--watch-file", action="append", default=[])
+            item.add_argument("--stage", help="short research stage, e.g. baseline or writing")
             item.add_argument("--wait-for", required=True)
             item.add_argument("--query", required=True, help="original protocol/status entry, displayed to owner; never shell-executed")
             item.add_argument("--next", required=True, help="next already authorized step, subject to original gates")
         elif command == "report":
             item.add_argument("--id", required=True)
             item.add_argument("--outcome", choices=["completed", "failed", "blocked", "reply"], required=True)
+            item.add_argument("--question", help="open decision for the owner in this report")
             item.add_argument("--message", required=True)
         elif command == "acknowledge":
             item.add_argument("--id", required=True)
@@ -396,6 +408,16 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
                 else:
                     print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0
+            if args.command == "doctor":
+                from .doctor import collect, render
+                data = collect(project, args.herdr_bin, args.offline)
+                print(json.dumps(data, ensure_ascii=False, indent=2) if args.json else render(data, args.lang))
+                return 0
+            if args.command == "brief":
+                from .brief import collect, render
+                data = collect(project, args.hours, args.usage)
+                print(json.dumps(data, ensure_ascii=False, indent=2) if args.json else render(data, args.lang))
+                return 0
             if args.command == "board":
                 from .board import collect, open_tab, render, serve, watch
                 if args.tab:
@@ -445,7 +467,7 @@ def main(argv: list[str] | None = None, *, prog: str = "superaris") -> int:
             elif args.command == "watch":
                 result = tasks.register(project, args)
             elif args.command == "report":
-                result = tasks.report(project, args.id, args.outcome, args.message)
+                result = tasks.report(project, args.id, args.outcome, args.message, question=args.question)
             elif args.command == "acknowledge":
                 result = tasks.acknowledge(project, args.id, args.evidence)
             elif args.command == "remember":

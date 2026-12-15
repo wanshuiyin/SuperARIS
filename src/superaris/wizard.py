@@ -164,7 +164,10 @@ def select_model(role: str, kind: str, previous: str | None) -> str | None:
                 ("Gemini 4 Hydrogen High", "gemini-4-hydrogen-high"),
                 ("Orchestrator (Carbon)", "gemini-pro-orchestrator"),
                 ("Orchestrator (Argon)", "gemini-pro-orchestrator-argon"),
-                ("Gemini 4 Hydrogen XHigh", "gemini-4-hydrogen-xhigh")],
+                ("Gemini 4 Hydrogen XHigh", "gemini-4-hydrogen-xhigh"),
+                ("Gemini 4 Neon High", "gemini-4-neon-high"),
+                ("Gemini 4 Neon XHigh", "gemini-4-neon-xhigh"),
+                ("Orchestrator (Neon)", "gemini-pro-orchestrator-neon")],
     }.get(kind, [])
     options = [tr("沿用已有设置"), tr("手动输入模型 ID 或原生名称")]
     if kind == "agy":
@@ -315,6 +318,14 @@ def run(*, default_profile: str = "aris") -> Selection | None:
                     client = tr(LABELS.get(record["harness"], record["harness"]))
                     model = record.get("model") if pending else None
                     print(f"│ {tui.style('36', client)} · {ui.role_label(role)}" + (f" · {model}" if model else ""))
+                if not pending:
+                    from . import brief
+                    try:
+                        summary = brief.render(brief.collect(project), ui.language, compact=True)
+                    except (OSError, ValueError, TypeError, AttributeError, RuntimeError):
+                        summary = "Brief unavailable · superaris doctor" if ui.language == "en" else "简报暂不可用 · superaris doctor"
+                    if summary:
+                        print(summary)
                 direct_herdr = host == "herdr" and not pending
                 options = [tr("打开原 Herdr 会话") if direct_herdr else tr("启动（继续原工作台）"),
                            tr("更换项目"), tr("取消")]

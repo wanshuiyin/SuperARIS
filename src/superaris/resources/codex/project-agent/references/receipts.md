@@ -18,7 +18,7 @@ assignment. `--write-scope` supplies an ownership instruction, not an OS sandbox
 ```bash
 superaris start /path/to/project --session research-demo --preset cc-codex --only-role main --only-role engineer --write-scope main=notes --write-scope engineer=outputs/engineer --skill analyze-results --task 'Coordinate the existing notes/WORK.md task and verify the result' --role-task 'engineer=Wait until the owner registers demo-check; analyze the existing results, write outputs/engineer/RESULT.md, then report through the registered handle' --no-attach
 
-superaris watch /path/to/project --id demo-check --owner-role main --worker-role engineer --record notes/WORK.md --deliverable outputs/engineer/RESULT.md --watch-file notes/WORK.md --wait-for 'Result file and worker report' --query 'engineer role; outputs/engineer/RESULT.md; original worker continuation handle' --next 'Read the result, run the original acceptance check and update notes/WORK.md within its existing authority'
+superaris watch /path/to/project --id demo-check --stage experiment --owner-role main --worker-role engineer --record notes/WORK.md --deliverable outputs/engineer/RESULT.md --watch-file notes/WORK.md --wait-for 'Result file and worker report' --query 'engineer role; outputs/engineer/RESULT.md; original worker continuation handle' --next 'Read the result, run the original acceptance check and update notes/WORK.md within its existing authority'
 
 # The worker runs this after writing its actual output.
 superaris report /path/to/project --id demo-check --outcome completed --message 'Result written to outputs/engineer/RESULT.md; inspect the file and original checks'
@@ -60,6 +60,12 @@ original MCP job/thread protocol, session continuation and reviewer freshness.
 stay inside the selected project. A record must already exist. Omit
 `--worker-role` for a result owned by an original external worker whose query
 handle remains in the record.
+
+Use optional `watch --stage LABEL` to group parallel tasks on the board.
+Include the actual finding or obstacle in `report --message` and point to
+the evidence. When the owner needs to decide, add `--question "…"`.
+Repeat any still-open question on the next report for that task. Earlier
+questions remain in history. A question alone does not pause or start work.
 
 `report` also supports `failed`, `blocked` and `reply`. Every report is a signal
 with acceptance unevaluated. Inspect real files, command outcomes and completed
